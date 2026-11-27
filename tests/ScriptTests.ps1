@@ -20,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path (Join-Path $repositoryRoot 'scripts') 'Common.ps1')
+. (Join-Path (Join-Path $repositoryRoot 'scripts') 'SetupCommon.ps1')
 
 $dataRoot = Join-Path $PSScriptRoot 'Data'
 $projectRoot = Join-Path $dataRoot 'Project'
@@ -538,6 +539,219 @@ Test-Case 'Gate: without required checks, passing checks are enough' {
     $config = Read-HeavyflowConfig -Root $folder
     $report = Get-MergeGateReport -Config $config -PullRequest (New-PullRequestData @{ statusCheckRollup = @() }) -Collaborators @('dev-one')
     Assert-True (Get-Condition $report 'checks').pass 'checks condition'
+}
+
+# ---------------------------------------------------------------------------
+# Setup: the GitHub Project plan
+# ---------------------------------------------------------------------------
+
+$sampleSystems = @('Alpha', 'Beta', 'Gamma')
+
+function New-Field
+{
+    param([string] $Name, [string[]] $Options = @())
+
+    return ((ConvertTo-Json -InputObject @{
+                id = "field_$Name"; name = $Name
+                options = @($Options | ForEach-Object { @{ id = "option_$_"; name = $_ } })
+            } -Depth 5) | ConvertFrom-Json)
+}
+
+Test-Case 'Setup: a project with nothing on GitHub gets everything' {
+    $existing = [pscustomobject]@{ milestones = @('M1'); project = $null; itemCount = -1; fields = @() }
+    $steps = @(Get-ProjectSetupPlan -Config $sampleConfig -Systems $sampleSystems -Existing $existing)
+    Assert-Equal 'milestone,project,link,field,field,field,field,statusOptions' (@($steps | ForEach-Object { $_.kind }) -join ',') 'steps'
+    $texts = @($steps | ForEach-Object { $_.text })
+    Assert-Contains $texts "create milestone 'Later'" 'milestone'
+    Assert-Contains $texts "create Project 'Example' for example-owner" 'project'
+    Assert-Contains $texts "add field 'System' (single select) with options: Alpha, Beta, Gamma" 'system field'
+    Assert-Contains $texts "add field 'Start date' (date)" 'start date field'
+    Assert-Contains $texts 'set the Status options to: Todo, In progress, Decision needed, Done' 'status options'
+    Assert-True (@($texts | Where-Object { $_ -like "*milestone 'M1'*" }).Count -eq 0) 'the existing milestone is not created again'
+}
+
+Test-Case 'Setup: a complete Project needs nothing but the link' {
+    $existing = [pscustomobject]@{
+        milestones = @('M1', 'Later')
+        project = [pscustomobject]@{ id = 'PVT_example'; number = 1; title = 'Example' }
+        itemCount = 8
+        fields = @(
+            (New-Field 'Status' @('Todo', 'In progress', 'Decision needed', 'Done')),
+            (New-Field 'System' $sampleSystems), (New-Field 'Tracker ID'), (New-Field 'Start date'), (New-Field 'Target date')
+        )
+    }
+    $steps = @(Get-ProjectSetupPlan -Config $sampleConfig -Systems $sampleSystems -Existing $existing)
+    Assert-Equal 'link' (@($steps | ForEach-Object { $_.kind }) -join ',') 'steps'
+}
+
+Test-Case 'Setup: options of a Project that has items are left to the developer' {
+    $existing = [pscustomobject]@{
+        milestones = @('M1', 'Later')
+        project = [pscustomobject]@{ id = 'PVT_example'; number = 1; title = 'Example' }
+        itemCount = 8
+        fields = @(
+            (New-Field 'Status' @('Todo', 'In Progress', 'Done')),
+            (New-Field 'System' @('Alpha', 'Beta')), (New-Field 'Tracker ID'), (New-Field 'Start date'), (New-Field 'Target date')
+        )
+    }
+    $steps = @(Get-ProjectSetupPlan -Config $sampleConfig -Systems $sampleSystems -Existing $existing)
+    Assert-Equal 'link,manual,manual' (@($steps | ForEach-Object { $_.kind }) -join ',') 'steps'
+    $texts = @($steps | ForEach-Object { $_.text })
+    Assert-Contains $texts "add the option(s) Gamma to the 'System' field" 'system option'
+    Assert-Contains $texts 'the Project already has items' 'status options'
+}
+
+Test-Case 'Setup: an empty existing Project gets its Status options set' {
+    $existing = [pscustomobject]@{
+        milestones = @('M1', 'Later')
+        project = [pscustomobject]@{ id = 'PVT_example'; number = 1; title = 'Example' }
+        itemCount = 0
+        fields = @((New-Field 'Status' @('Todo', 'In Progress', 'Done')))
+    }
+    $steps = @(Get-ProjectSetupPlan -Config $sampleConfig -Systems $sampleSystems -Existing $existing)
+    Assert-Equal 'link,field,field,field,field,statusOptions' (@($steps | ForEach-Object { $_.kind }) -join ',') 'steps'
+}
+
+# ---------------------------------------------------------------------------
+# Setup: the tracker sync plan and the tracker text
+# ---------------------------------------------------------------------------
+
+Test-Case 'Sync: only what is missing is planned' {
+    $plan = @(Get-TrackerSyncPlan -Config $sampleConfig -TrackerItems $sampleItems -State $sampleState)
+    Assert-Equal 8 $plan.Count 'entries'
+    Assert-Equal 'C2' (@($plan | Where-Object { $_.action -eq 'create' } | ForEach-Object { $_.id }) -join ',') 'to create'
+    Assert-Equal 'C2,C3' (@($plan | Where-Object { $_.addToProject } | ForEach-Object { $_.id }) -join ',') 'to add to the Project'
+    Assert-Equal 0 @($plan | Where-Object { $_.close }).Count 'to close'
+    Assert-Equal 0 @($plan | ForEach-Object { $_.problems }).Count 'problems'
+    Assert-Equal 'C2' (@($plan | Where-Object { $_.writeDependencies } | ForEach-Object { $_.id }) -join ',') 'dependencies to write'
+}
+
+$statusTrackerText = @'
+# Tracker
+
+## Alpha
+
+| ID | Item | Milestone | Status | Depends on | Reference |
+| --- | --- | --- | --- | --- | --- |
+| A1 | First item | M1 | Done | | [Plan](Plan.md) |
+| A2 | Second item | M1 | Not started | A1 | [Plan](../Plans/Plan.md#scope) |
+
+## Beta
+
+| ID | Item | Milestone | Status | Depends on | Reference |
+| --- | --- | --- | --- | --- | --- |
+| B1 | Third item | Later | Decision needed | A2 | [Plan](Plan.md) |
+'@
+
+function New-StatusTrackerProject
+{
+    $folder = New-TestProject '{ "version": 1, "repository": { "owner": "example-owner", "name": "example-project" }, "project": { "number": 1 } }'
+    New-Item -ItemType Directory -Path (Join-Path $folder 'Documentation') | Out-Null
+    Write-Utf8File -Path (Join-Path (Join-Path $folder 'Documentation') 'ImplementationTracker.md') -Text $statusTrackerText
+    return $folder
+}
+
+$emptyState = '{ "issues": [], "pullRequests": [], "project": { "id": "PVT_example", "number": 1 }, "items": [], "fields": [], "viewer": "dev-one" }' | ConvertFrom-Json
+
+Test-Case 'Sync: a tracker that has no issues yet is converted whole' {
+    $folder = New-StatusTrackerProject
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    $plan = @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $emptyState)
+    Assert-Equal 'create,create,create' (@($plan | ForEach-Object { $_.action }) -join ',') 'actions'
+    Assert-Equal 'done,todo,decisionNeeded' (@($plan | ForEach-Object { $_.statusKey }) -join ',') 'statuses'
+    Assert-Equal 'A1' (@($plan | Where-Object { $_.close } | ForEach-Object { $_.id }) -join ',') 'to close'
+}
+
+Test-Case 'Sync: an unknown status and a missing dependency are problems' {
+    $folder = New-StatusTrackerProject
+    $path = Join-Path (Join-Path $folder 'Documentation') 'ImplementationTracker.md'
+    Write-Utf8File -Path $path -Text $statusTrackerText.Replace('| Not started | A1 |', '| Almost | X9 |')
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    $plan = @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $emptyState)
+    $problems = @($plan | ForEach-Object { $_.problems })
+    Assert-Contains $problems "status 'Almost'" 'status'
+    Assert-Contains $problems "depends on 'X9'" 'dependency'
+}
+
+Test-Case 'Sync: a run that stopped part-way is picked up' {
+    $folder = New-StatusTrackerProject
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    $state = @'
+{
+  "issues": [
+    { "number": 1, "title": "A1: First item", "state": "OPEN", "body": "Tracker ID: A1\nDepends on: pending", "url": "https://github.com/example-owner/example-project/issues/1" }
+  ],
+  "pullRequests": [], "project": { "id": "PVT_example", "number": 1 }, "items": [], "fields": [], "viewer": "dev-one"
+}
+'@ | ConvertFrom-Json
+    $first = @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $state)[0]
+    Assert-Equal 'link' $first.action 'action'
+    Assert-True $first.writeDependencies 'dependencies still to write'
+    Assert-True $first.addToProject 'still to add to the Project'
+    Assert-True $first.close 'still to close'
+}
+
+Test-Case 'Sync: the issue body' {
+    $folder = New-StatusTrackerProject
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    $second = @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $emptyState)[1]
+    $body = Get-IssueBody -Config $config -PlanItem $second -DependsOnText '#1'
+    $lines = @($body -split "`n")
+    Assert-Equal 'Tracker ID: A2' $lines[0] 'first line'
+    Assert-Equal 'Milestone: M1' $lines[1] 'milestone line'
+    Assert-Equal 'System: Alpha' $lines[2] 'system line'
+    Assert-Equal 'Depends on: #1' $lines[3] 'dependency line'
+    Assert-Equal 'Reference: [Plan](https://github.com/example-owner/example-project/blob/main/Plans/Plan.md#scope)' $lines[4] 'reference line'
+    Assert-Contains @($body) 'blob/main/Documentation/ImplementationTracker.md' 'link to the tracker'
+}
+
+Test-Case 'Sync: relative links become links to GitHub' {
+    $text = 'See [a](Other.md), [b](../Up.md#part), [c](https://example.com/x), and [d](#here).'
+    $result = ConvertTo-AbsoluteLink -Markdown $text -Repository 'example-owner/example-project' -Branch 'trunk' -Folder 'docs/sub'
+    Assert-Equal 'See [a](https://github.com/example-owner/example-project/blob/trunk/docs/sub/Other.md), [b](https://github.com/example-owner/example-project/blob/trunk/docs/Up.md#part), [c](https://example.com/x), and [d](#here).' $result 'links'
+}
+
+$newLink = [pscustomobject]@{ number = 31; url = 'https://github.com/example-owner/example-project/issues/31' }
+
+Test-Case 'Tracker text: an empty Issue cell is filled, nothing else changes' {
+    $path = Join-Path (Join-Path $projectRoot 'Documentation') 'ImplementationTracker.md'
+    $text = [System.IO.File]::ReadAllText($path)
+    $result = Update-TrackerIssueLink -Text $text -Links @{ C2 = $newLink; A1 = $newLink }
+    Assert-Equal 1 $result.Changed 'rows changed'
+    Assert-Equal 0 @($result.Warnings).Count 'warnings'
+    $before = @($text -split "`n")
+    $after = @($result.Text -split "`n")
+    $different = @(0..($before.Count - 1) | Where-Object { $before[$_] -cne $after[$_] })
+    Assert-Equal 1 $different.Count 'lines that differ'
+    Assert-Equal '| C2 | Has no issue yet | Later | [#31](https://github.com/example-owner/example-project/issues/31) | | [Design](Design.md) |' $after[$different[0]] 'the filled row'
+}
+
+Test-Case 'Tracker text: a Status column becomes the Issue column' {
+    $links = @{
+        A1 = [pscustomobject]@{ number = 1; url = 'https://github.com/example-owner/example-project/issues/1' }
+        A2 = [pscustomobject]@{ number = 2; url = 'https://github.com/example-owner/example-project/issues/2' }
+        B1 = [pscustomobject]@{ number = 3; url = 'https://github.com/example-owner/example-project/issues/3' }
+    }
+    $result = Update-TrackerIssueLink -Text $statusTrackerText -Links $links
+    Assert-Equal 3 $result.Changed 'rows changed'
+    $lines = @($result.Text -split "`n")
+    Assert-Equal '| ID | Item | Milestone | Issue | Depends on | Reference |' $lines[4] 'header'
+    Assert-Equal '| A1 | First item | M1 | [#1](https://github.com/example-owner/example-project/issues/1) | | [Plan](Plan.md) |' $lines[6] 'first row'
+    Assert-Equal '| B1 | Third item | Later | [#3](https://github.com/example-owner/example-project/issues/3) | A2 | [Plan](Plan.md) |' $lines[13] 'last row'
+    Assert-True ($result.Text -notmatch 'Status') 'no Status column is left'
+}
+
+Test-Case 'Tracker text: a table is not converted until all its items have issues' {
+    $links = @{ A1 = [pscustomobject]@{ number = 1; url = 'https://github.com/example-owner/example-project/issues/1' } }
+    $result = Update-TrackerIssueLink -Text $statusTrackerText -Links $links
+    Assert-Equal 0 $result.Changed 'rows changed'
+    Assert-Equal ($statusTrackerText.Replace("`r", '')) $result.Text 'text'
+    Assert-Contains $result.Warnings 'A2 has no issue yet' 'first table'
+    Assert-Contains $result.Warnings 'B1 has no issue yet' 'second table'
 }
 
 Remove-Item -LiteralPath $temporaryRoot -Recurse -Force -ErrorAction SilentlyContinue
