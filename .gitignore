@@ -1,0 +1,6 @@
+# Personal Claude Code settings and session worktrees.
+.claude/settings.local.json
+.claude/worktrees/
+
+# Scratch output of the tests.
+tests/Output/

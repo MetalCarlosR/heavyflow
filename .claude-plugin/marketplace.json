@@ -1,0 +1,14 @@
+{
+  "name": "heavyflow",
+  "owner": {
+    "name": "Carlos Romero"
+  },
+  "description": "The heavyflow plugin: a project workflow for Claude Code.",
+  "plugins": [
+    {
+      "name": "heavyflow",
+      "source": "./",
+      "description": "A workflow for heavy projects: documented decisions, a roadmap tracked as GitHub issues, and an orchestrator that hands tracker items to sub-sessions."
+    }
+  ]
+}
