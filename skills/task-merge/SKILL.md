@@ -13,8 +13,9 @@ Never merge when a condition of the gate fails: report every failing
 condition instead. Run each `git` and `gh` command on its own, from the
 working directory, with no `cd` in front.
 
-Run the heavyflow scripts with the Bash tool, exactly as written. A
-permission rule can allow them there; the PowerShell tool asks every time a
+Run the heavyflow scripts with the Bash tool, exactly as written and each as
+a command of its own, with no `cd` in front and nothing chained after it. A
+permission rule can then allow them; the PowerShell tool asks every time a
 script is started, and refuses when nobody can answer. If the gate script
 cannot be run, say so and stop: never judge the gate by commands of your
 own.

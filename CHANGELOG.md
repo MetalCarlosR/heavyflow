@@ -21,5 +21,6 @@ First version.
   stand-in for the GitHub CLI.
 
 Not yet verified against GitHub itself: creating issues and a Project, the
-merge gate with real checks, the Project views, and the GitHub action. See
-the README of the first release for what was verified.
+merge, the merge gate with real checks, the Project views, and the GitHub
+action. The [validation report](Documentation/Validation.md) says what was
+verified and what was not.

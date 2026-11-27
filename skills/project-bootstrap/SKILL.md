@@ -32,9 +32,10 @@ The plugin folder is `${CLAUDE_PLUGIN_ROOT}`. The phase files call it
 
 Scripts are run as
 `powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/<name>.ps1"`,
-with the Bash tool. A permission rule can allow them there; the PowerShell
-tool asks every time a script is started, and refuses when nobody can
-answer.
+with the Bash tool, each as a command of its own, with no `cd` in front and
+nothing chained after it. A permission rule can then allow them; the
+PowerShell tool asks every time a script is started, and refuses when nobody
+can answer.
 
 ## How to run a phase
 

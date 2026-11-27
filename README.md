@@ -167,7 +167,9 @@ scratch project, item `A1` is ready to start, `A2` waits for it, and `B1`
 needs a decision; pushes go to a bare repository beside it.
 
 [Documentation/Design.md](Documentation/Design.md) records the design and
-the decisions behind it.
+the decisions behind it, and
+[Documentation/Validation.md](Documentation/Validation.md) what was verified
+before the first release and what was not.
 
 ## Licence
 

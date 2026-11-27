@@ -1133,11 +1133,13 @@ function Get-MergeGateReport
         $comments = @(@(Get-PropertyValue $PullRequest 'comments' @()) | Sort-Object { [string](Get-PropertyValue $_ 'createdAt' '') })
         foreach ($comment in $comments)
         {
-            $lines = @(([string](Get-PropertyValue $comment 'body' '')).Replace("`r", '') -split "`n")
-            if (($lines.Count -gt 0) -and ($lines[0].Trim() -match '^Reviewed ([0-9a-f]{7,40}) on .+ against .+$'))
+            # The report's first and last lines, not counting blank lines or a
+            # code fence that a reviewer may have put around the whole report.
+            $lines = @(([string](Get-PropertyValue $comment 'body' '')).Replace("`r", '') -split "`n" |
+                ForEach-Object { $_.Trim() } | Where-Object { $_ -and ($_ -notmatch '^(```|~~~)') })
+            if (($lines.Count -gt 0) -and ($lines[0] -match '^Reviewed ([0-9a-f]{7,40}) on .+ against .+$'))
             {
-                $nonEmpty = @($lines | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-                $report = [pscustomobject]@{ commit = $Matches[1]; result = $nonEmpty[$nonEmpty.Count - 1] }
+                $report = [pscustomobject]@{ commit = $Matches[1]; result = $lines[$lines.Count - 1] }
             }
         }
         if ($null -eq $report)

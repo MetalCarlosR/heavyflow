@@ -15,8 +15,9 @@ developer.
 Run each `git` and `gh` command on its own, from the working directory, with
 no `cd` in front.
 
-Run the heavyflow scripts with the Bash tool, exactly as written. A
-permission rule can allow the reading ones there; the PowerShell tool asks
+Run the heavyflow scripts with the Bash tool, exactly as written and each as
+a command of its own, with no `cd` in front and nothing chained after it. A
+permission rule can then allow the reading ones; the PowerShell tool asks
 every time a script is started, and refuses when nobody can answer. If a
 script cannot be run, say so and stop: do not create issues by hand instead.
 

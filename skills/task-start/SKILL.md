@@ -17,8 +17,9 @@ never leaves an item claimed without one.
 Run each `git` and `gh` command on its own, from the working directory, with
 no `cd` in front.
 
-Run the heavyflow script with the Bash tool, exactly as written. A
-permission rule can allow it there; the PowerShell tool asks every time a
+Run the heavyflow script with the Bash tool, exactly as written and as a
+command of its own, with no `cd` in front and nothing chained after it. A
+permission rule can then allow it; the PowerShell tool asks every time a
 script is started, and refuses when nobody can answer. If the script cannot
 be run, say so and stop: do not replace it with commands of your own, which
 would not check everything it checks.

@@ -433,6 +433,15 @@ Test-Case 'Gate, solo: a report on an earlier commit of the pull request still c
     Assert-True (Get-Condition $report 'approval').pass 'approval'
 }
 
+Test-Case 'Gate, solo: a report posted inside a code fence is still read' {
+    $fenced = '```text' + "`n" + $cleanReport + '```' + "`n"
+    $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = $fenced; createdAt = '2030-01-01T11:00:00Z' }) }
+    Assert-True (Get-Condition $report 'approval').pass "approval ($((Get-Condition $report 'approval').detail))"
+    $fencedChanges = $fenced.Replace('Result: clean', 'Result: changes needed')
+    $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = $fencedChanges; createdAt = '2030-01-01T11:00:00Z' }) }
+    Assert-Contains @((Get-Condition $report 'approval').detail) "ends with 'Result: changes needed'" 'changes needed inside a fence'
+}
+
 Test-Case 'Gate, two developers: an approval by the other developer passes' {
     $review = @{ author = @{ login = 'dev-two' }; state = 'APPROVED'; submittedAt = '2030-01-01T12:00:00Z' }
     $report = Get-Gate @{ reviews = @($review); comments = @() } @('dev-one', 'dev-two')

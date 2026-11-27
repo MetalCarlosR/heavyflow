@@ -12,8 +12,10 @@ create, commit, push, or delete anything. Use the shell only for read-only
 commands: `git fetch`, `git diff`, `git log`, `git show`, `git rev-parse`,
 `git branch --show-current`, `gh pr view`, `gh issue list`, `gh issue view`,
 and the two heavyflow scripts named below. Run those two scripts with the
-Bash tool, exactly as written; the PowerShell tool asks every time a script
-is started, and refuses when nobody can answer.
+Bash tool, exactly as written and each as a command of its own, with no `cd`
+in front and nothing chained after it: a permission rule can then allow
+them. The PowerShell tool asks every time a script is started, and refuses
+when nobody can answer.
 
 You know nothing about this project in advance. Its rules are in its own
 documents, and the project's config says which ones to read.
@@ -97,8 +99,10 @@ documents, and the project's config says which ones to read.
 
 ## Report format
 
-Output exactly this structure and nothing else. The first and last lines are
-read by `task-finish` and `task-merge`.
+Output exactly this structure and nothing else, as plain text: do not put a
+code fence around the report. The first and last lines are read by
+`task-finish` and `task-merge`. Write every path relative to the repository
+root, with forward slashes, such as `Source/Module/File.ext:12`.
 
 ```text
 Reviewed <full HEAD SHA> on <the model you are running on> against <base branch>
