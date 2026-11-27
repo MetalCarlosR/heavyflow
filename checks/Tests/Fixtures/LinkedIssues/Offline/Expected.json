@@ -1,0 +1,20 @@
+{
+    "Function":  "Test-LinkedIssues",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "Branch":  "dev/A1-first-item",
+                                      "PullRequestTitle":  "A1: Add the first item",
+                                      "PullRequestBody":  "Closes #1",
+                                      "GhAvailable":  false
+                                  }
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "LinkedIssues",
+                         "File":  "",
+                         "Line":  0,
+                         "MessageContains":  "skipped"
+                     }
+                 ]
+}

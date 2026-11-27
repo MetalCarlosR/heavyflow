@@ -1,0 +1,17 @@
+{
+    "Function":  "Test-RoadmapLinks",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "GhAvailable":  false
+                                  }
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "RoadmapLinks",
+                         "File":  "",
+                         "Line":  0,
+                         "MessageContains":  "skipped"
+                     }
+                 ]
+}

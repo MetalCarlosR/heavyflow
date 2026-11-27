@@ -1,0 +1,14 @@
+{
+    "Function":  "Test-TrackerIntegrity",
+    "Arguments":  {
+                      "Root":  "."
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "TrackerIntegrity",
+                         "File":  "Documentation/ImplementationTracker.md",
+                         "Line":  7,
+                         "MessageContains":  "dependency cycle"
+                     }
+                 ]
+}

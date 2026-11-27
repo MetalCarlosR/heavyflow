@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "tracker": { "idPattern": "[A-Z]+-[0-9]+" }
+}

@@ -1,0 +1,33 @@
+{
+    "Function":  "Test-LinkedIssues",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "Branch":  "dev/a1-first-item",
+                                      "PullRequestTitle":  "A1: Add the first item",
+                                      "PullRequestBody":  "Closes #1",
+                                      "Issues":  [
+                                                     {
+                                                         "number":  1,
+                                                         "title":  "A1: First item"
+                                                     },
+                                                     {
+                                                         "number":  2,
+                                                         "title":  "A2: Second item"
+                                                     },
+                                                     {
+                                                         "number":  3,
+                                                         "title":  "Fix a typo"
+                                                     }
+                                                 ]
+                                  }
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "LinkedIssues",
+                         "File":  "",
+                         "Line":  0,
+                         "MessageContains":  "wrong letter case"
+                     }
+                 ]
+}

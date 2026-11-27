@@ -1,0 +1,9 @@
+{
+    "Script":  "Invoke-RepoChecks.ps1",
+    "Arguments":  [
+                      "-Root",
+                      "{CaseDirectory}"
+                  ],
+    "ExitCode":  0,
+    "OutputContains":  "No findings"
+}

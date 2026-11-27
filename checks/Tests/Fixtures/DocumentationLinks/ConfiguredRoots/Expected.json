@@ -1,0 +1,14 @@
+{
+    "Function":  "Test-DocumentationLinks",
+    "Arguments":  {
+                      "Root":  "."
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "DocumentationLinks",
+                         "File":  "README.md",
+                         "Line":  3,
+                         "MessageContains":  "docs/Missing.md"
+                     }
+                 ]
+}

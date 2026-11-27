@@ -1,0 +1,9 @@
+{
+  "Function": "Get-TrackerItem",
+  "Arguments": { "Path": "Tracker.md" },
+  "Result": [
+    { "Id": "B1", "Title": "Set up the build", "Section": "Build", "Milestone": "M1", "Status": "Done", "DependsOn": [], "Issue": null, "HasIssueColumn": false, "Line": 9 },
+    { "Id": "B2", "Title": "Add continuous integration", "Section": "Build", "Milestone": "M1", "Status": "Not started", "DependsOn": ["B1", "T1"], "Line": 10 },
+    { "Id": "T1", "Title": "Choose a test framework", "Section": "Tests", "Milestone": "Later", "Status": "Decision needed", "DependsOn": [], "Reference": "[Testing](Testing.md)", "Line": 16 }
+  ]
+}

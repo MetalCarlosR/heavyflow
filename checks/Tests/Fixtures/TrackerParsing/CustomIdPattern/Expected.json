@@ -1,0 +1,8 @@
+{
+  "Function": "Get-TrackerItem",
+  "Arguments": { "Path": "Tracker.md", "IdPattern": "[A-Z]+-[0-9]+" },
+  "Result": [
+    { "Id": "CORE-1", "Title": "First item", "Section": "Core", "DependsOn": [] },
+    { "Id": "CORE-2", "Title": "Second item", "Section": "Core", "DependsOn": ["CORE-1"] }
+  ]
+}

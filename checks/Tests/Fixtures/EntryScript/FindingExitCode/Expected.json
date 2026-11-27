@@ -1,0 +1,11 @@
+{
+    "Script":  "Invoke-RepoChecks.ps1",
+    "Arguments":  [
+                      "-Root",
+                      "{CaseDirectory}",
+                      "-Check",
+                      "DocumentationLinks"
+                  ],
+    "ExitCode":  1,
+    "OutputContains":  "DocumentationLinks: Documentation/Guide.md:3:"
+}

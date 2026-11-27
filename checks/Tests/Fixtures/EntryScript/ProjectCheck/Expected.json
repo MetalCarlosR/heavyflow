@@ -1,0 +1,11 @@
+{
+    "Script":  "Invoke-RepoChecks.ps1",
+    "Arguments":  [
+                      "-Root",
+                      "{CaseDirectory}",
+                      "-Check",
+                      "NoMarker"
+                  ],
+    "ExitCode":  1,
+    "OutputContains":  "NoMarker: Source/Notes.txt:2:"
+}

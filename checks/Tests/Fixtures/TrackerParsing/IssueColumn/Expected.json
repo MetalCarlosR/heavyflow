@@ -1,0 +1,9 @@
+{
+  "Function": "Get-TrackerItem",
+  "Arguments": { "Path": "Tracker.md" },
+  "Result": [
+    { "Id": "B1", "Status": null, "Issue": 1, "HasIssueColumn": true, "DependsOn": [] },
+    { "Id": "B2", "Status": null, "Issue": 12, "HasIssueColumn": true, "DependsOn": ["B1"] },
+    { "Id": "B3", "Status": null, "Issue": null, "HasIssueColumn": true, "DependsOn": ["B2"] }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+    "Function":  "Test-LinkedIssues",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "Branch":  "dev/A1-first-item",
+                                      "PullRequestTitle":  "A1: Start the first item",
+                                      "PullRequestBody":  "Partial: #1",
+                                      "Issues":  [
+                                                     {
+                                                         "number":  1,
+                                                         "title":  "A1: First item"
+                                                     },
+                                                     {
+                                                         "number":  2,
+                                                         "title":  "A2: Second item"
+                                                     },
+                                                     {
+                                                         "number":  3,
+                                                         "title":  "Fix a typo"
+                                                     }
+                                                 ]
+                                  }
+                  },
+    "Findings":  [
+
+                 ]
+}

@@ -1,0 +1,28 @@
+{
+    "Function":  "Test-LinkedIssues",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "Branch":  "dev/fix-setup-script",
+                                      "PullRequestTitle":  "Fix the setup script",
+                                      "PullRequestBody":  "No issue.",
+                                      "Issues":  [
+                                                     {
+                                                         "number":  1,
+                                                         "title":  "A1: First item"
+                                                     },
+                                                     {
+                                                         "number":  2,
+                                                         "title":  "A2: Second item"
+                                                     },
+                                                     {
+                                                         "number":  3,
+                                                         "title":  "Fix a typo"
+                                                     }
+                                                 ]
+                                  }
+                  },
+    "Findings":  [
+
+                 ]
+}

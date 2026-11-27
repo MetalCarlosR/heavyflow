@@ -1,0 +1,11 @@
+{
+    "Script":  "Invoke-RepoChecks.ps1",
+    "Arguments":  [
+                      "-Root",
+                      "{CaseDirectory}",
+                      "-Check",
+                      "Nope"
+                  ],
+    "ExitCode":  2,
+    "OutputContains":  "Unknown check \u0027Nope\u0027"
+}

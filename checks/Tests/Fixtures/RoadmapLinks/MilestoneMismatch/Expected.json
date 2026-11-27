@@ -1,0 +1,34 @@
+{
+    "Function":  "Test-RoadmapLinks",
+    "Arguments":  {
+                      "Root":  ".",
+                      "Context":  {
+                                      "Issues":  [
+                                                     {
+                                                         "number":  1,
+                                                         "title":  "A1: First item",
+                                                         "body":  "Depends on: none",
+                                                         "milestone":  {
+                                                                           "title":  "Later"
+                                                                       }
+                                                     },
+                                                     {
+                                                         "number":  2,
+                                                         "title":  "A2: Second item",
+                                                         "body":  "Tracker ID: A2\nDepends on: #1",
+                                                         "milestone":  {
+                                                                           "title":  "M1"
+                                                                       }
+                                                     }
+                                                 ]
+                                  }
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "RoadmapLinks",
+                         "File":  "Documentation/ImplementationTracker.md",
+                         "Line":  7,
+                         "MessageContains":  "milestone"
+                     }
+                 ]
+}
