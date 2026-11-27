@@ -8,12 +8,15 @@ Runs, each as its own process:
   - the repository check fixtures (checks/Tests/Invoke-RepoCheckTests.ps1);
   - the script tests (tests/ScriptTests.ps1);
   - the protective hook's tests (templates/claude/hooks/Test-ProtectPaths.ps1);
+  - the integration tests (tests/IntegrationTests.ps1), which run the scripts
+    in a scratch project against a stand-in for the GitHub CLI;
 
 and then checks the repository's own files: every PowerShell script is
 ASCII-only without a byte-order mark, every JSON file parses, and text files
 use LF line endings and end with a newline.
 
-None of this needs a network or the GitHub CLI. Exits 1 when anything fails.
+None of this needs a network or a GitHub account; the integration tests need
+Git. Exits 1 when anything fails.
 
 Runs on Windows PowerShell 5.1 and PowerShell 7. Keep this file ASCII-only.
 #>
@@ -60,6 +63,7 @@ function Invoke-Suite
 Invoke-Suite 'Repository check fixtures' 'checks/Tests/Invoke-RepoCheckTests.ps1'
 Invoke-Suite 'Script tests' 'tests/ScriptTests.ps1'
 Invoke-Suite 'Protective hook tests' 'templates/claude/hooks/Test-ProtectPaths.ps1'
+Invoke-Suite 'Integration tests against the stand-in GitHub CLI' 'tests/IntegrationTests.ps1'
 
 # The repository's own files.
 Write-Output '== Repository files'

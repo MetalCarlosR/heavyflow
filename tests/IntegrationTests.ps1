@@ -1,0 +1,288 @@
+<#
+.SYNOPSIS
+Runs the plugin's scripts end to end in a scratch project, against the
+stand-in GitHub CLI.
+
+.DESCRIPTION
+Creates a scratch project with New-ScratchProject.ps1, points this process
+at the stand-in gh, and then does what the skills do, step by step: reads
+the items, claims one with git and gh, checks the pull request's links,
+evaluates the merge gate before and after a review, adds a tracker row and
+syncs it into an issue, and sets up a Project from nothing.
+
+Nothing reaches GitHub: gh is the stand-in, and git pushes go to a bare
+repository in the scratch folder. Needs Windows PowerShell 5.1 and Git.
+
+Prints PASS or FAIL per case and exits 1 when any case fails.
+Keep this file ASCII-only.
+#>
+[CmdletBinding()]
+param(
+    [string] $Filter = ''
+)
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+
+$repositoryRoot = Split-Path -Parent $PSScriptRoot
+$powershell = (Get-Process -Id $PID).Path
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('HeavyflowIntegration' + [guid]::NewGuid().ToString('N'))
+$project = Join-Path $scratch 'project'
+$statePath = Join-Path $scratch 'GitHub.json'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Invoke-Tool
+{
+    # Runs a program in the scratch project and returns its exit code and output.
+    param([string] $Program, [string[]] $Arguments)
+
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location -LiteralPath $project
+    try
+    {
+        $output = (& $Program @Arguments 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        $exitCode = $LASTEXITCODE
+    }
+    finally
+    {
+        Pop-Location
+        $ErrorActionPreference = $previousPreference
+    }
+    return [pscustomobject]@{ ExitCode = $exitCode; Output = $output }
+}
+
+function Invoke-Plugin
+{
+    # Runs one of the plugin's scripts, by its path relative to the plugin.
+    param([string] $RelativeScript, [string[]] $Arguments = @())
+
+    return (Invoke-Tool $powershell (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repositoryRoot $RelativeScript)) + $Arguments))
+}
+
+function Get-State
+{
+    return ([System.IO.File]::ReadAllText($statePath) | ConvertFrom-Json)
+}
+
+function New-TextFile
+{
+    param([string] $Text)
+
+    $path = Join-Path $scratch ([guid]::NewGuid().ToString('N') + '.txt')
+    [System.IO.File]::WriteAllText($path, $Text.Replace("`r`n", "`n"), $utf8)
+    return $path
+}
+
+$savedPath = $env:PATH
+$savedState = $env:HEAVYFLOW_FAKE_GH_STATE
+$savedToken = $env:GH_TOKEN
+try
+{
+    $setup = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'New-ScratchProject.ps1') -Path $scratch 2>&1
+    if ($LASTEXITCODE -ne 0)
+    {
+        Write-Output "FAIL the scratch project could not be created: $($setup -join ' ')"
+        exit 1
+    }
+    $env:HEAVYFLOW_FAKE_GH_STATE = $statePath
+    $env:PATH = (Join-Path $scratch 'FakeGh') + [System.IO.Path]::PathSeparator + $env:PATH
+    # If the real gh were reached by mistake, it could not sign in.
+    $env:GH_TOKEN = 'not-a-real-token'
+
+    Test-Case 'gh is the stand-in' {
+        $result = Invoke-Tool 'gh' @('--version')
+        Assert-Contains @($result.Output) 'fake' 'version text'
+    }
+
+    Test-Case 'Items: the report lists every item with its state' {
+        $result = Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-All')
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        $report = $result.Output | ConvertFrom-Json
+        Assert-Equal 1 $report.summary.ready 'ready'
+        Assert-Equal 1 $report.summary.blocked 'blocked'
+        Assert-Equal 1 $report.summary.decisionNeeded 'decision needed'
+        Assert-Equal 'dev-one' $report.viewer 'viewer'
+        Assert-Equal 'main' $report.baseBranch 'base branch'
+        Assert-Equal 'option_progress' $report.project.statuses.inProgress.optionId 'in progress option'
+    }
+
+    Test-Case 'Items: an ID that is not a tracker ID is refused' {
+        $result = Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'a1')
+        Assert-Equal 1 $result.ExitCode 'exit code'
+        Assert-Contains @($result.Output) 'is not a tracker ID' 'message'
+    }
+
+    Test-Case 'Checks: every check passes, with GitHub required' {
+        $result = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-RequireGitHub')
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        Assert-Contains @($result.Output) 'No findings' 'output'
+    }
+
+    Test-Case 'Gate: a branch without a pull request gives a plain message' {
+        $result = Invoke-Plugin 'scripts/Test-MergeGate.ps1'
+        Assert-Equal 1 $result.ExitCode 'exit code'
+        Assert-Contains @($result.Output) 'no pull requests found for branch "main"' 'message'
+        Assert-True ($result.Output -notmatch 'NativeCommandError') 'no PowerShell error noise'
+    }
+
+    # What /heavyflow:task-start does, step by step.
+    $branch = 'dev/A1-farewell-function'
+    Test-Case 'Claim: branch, start commit, push, draft pull request, assignee, status' {
+        $report = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A1')).Output | ConvertFrom-Json
+        Assert-True $report.items[0].ready 'A1 is ready before the claim'
+
+        Assert-Equal 0 (Invoke-Tool 'git' @('switch', '--quiet', '-c', $branch, 'origin/main')).ExitCode 'git switch'
+        Assert-Equal 0 (Invoke-Tool 'git' @('commit', '--quiet', '--allow-empty', '-m', 'A1: Start farewell function')).ExitCode 'git commit'
+        Assert-Equal 0 (Invoke-Tool 'git' @('push', '--quiet', '-u', 'origin', $branch)).ExitCode 'git push'
+        $body = New-TextFile "Adds the farewell function the greetings decision asks for.`n`n- [ ] Get-Farewell`n- [ ] Its test`n`nCloses #1`n"
+        $created = Invoke-Tool 'gh' @('pr', 'create', '--draft', '--base', 'main', '--title', 'A1: Add the farewell function', '--body-file', $body)
+        Assert-Equal 0 $created.ExitCode "gh pr create ($($created.Output))"
+        Assert-Contains @($created.Output) '/pull/4' 'pull request URL'
+        Assert-Equal 0 (Invoke-Tool 'gh' @('issue', 'edit', '1', '--add-assignee', $report.viewer)).ExitCode 'gh issue edit'
+        $edit = Invoke-Tool 'gh' @('project', 'item-edit', '--id', $report.items[0].project.itemId, '--project-id', $report.project.projectId,
+            '--field-id', $report.project.statusFieldId, '--single-select-option-id', $report.project.statuses.inProgress.optionId)
+        Assert-Equal 0 $edit.ExitCode "gh project item-edit ($($edit.Output))"
+
+        $after = ((Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A1')).Output | ConvertFrom-Json).items[0]
+        Assert-Equal 'inProgress' $after.state 'state after the claim'
+        Assert-Contains $after.reasons 'issue #1 is assigned to dev-one' 'assignee'
+        Assert-Contains $after.reasons 'pull request #4' 'pull request'
+        Assert-Contains $after.reasons "its Project status is 'In progress'" 'status'
+    }
+
+    Test-Case 'Checks: the pull request is linked to its issue' {
+        $arguments = @('-RequireGitHub', '-Branch', $branch, '-PullRequestTitle', 'A1: Add the farewell function',
+            '-PullRequestBody', "Adds it.`n`nCloses #1")
+        $result = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' $arguments
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        $wrong = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-RequireGitHub', '-Branch', $branch, '-PullRequestTitle', 'Add the farewell function', '-PullRequestBody', 'Adds it.')
+        Assert-Equal 1 $wrong.ExitCode 'exit code without the ID and the closing line'
+        Assert-Contains @($wrong.Output) "must start with 'A1: '" 'title finding'
+        Assert-Contains @($wrong.Output) "must contain 'Closes #1'" 'body finding'
+    }
+
+    Test-Case 'Gate: a draft without a review does not pass' {
+        $result = Invoke-Plugin 'scripts/Test-MergeGate.ps1' @('-PullRequest', '4')
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        $gate = $result.Output | ConvertFrom-Json
+        Assert-True (-not $gate.pass) 'does not pass'
+        Assert-Equal 'solo' $gate.mode 'mode'
+        $failing = @($gate.conditions | Where-Object { -not $_.pass } | ForEach-Object { $_.name })
+        Assert-Equal 'not a draft,approval' ($failing -join ',') 'failing conditions'
+    }
+
+    # What /heavyflow:task-finish does at its end.
+    Test-Case 'Gate: ready, with a clean reviewer report on the latest commit, passes' {
+        $head = (Invoke-Tool 'git' @('rev-parse', 'HEAD')).Output.Trim()
+        Assert-Equal 0 (Invoke-Tool 'gh' @('pr', 'ready', '4')).ExitCode 'gh pr ready'
+        $review = New-TextFile "Reviewed $head on a test model against main`nRules read: AGENTS.md`n`n## Boundaries`n- None.`n`n## Documentation and tracking`n- None.`n`n## Conventions`n- None.`n`n## Correctness`n- None.`n`nResult: clean`n"
+        Assert-Equal 0 (Invoke-Tool 'gh' @('pr', 'comment', '4', '--body-file', $review)).ExitCode 'gh pr comment'
+        $gate = (Invoke-Plugin 'scripts/Test-MergeGate.ps1' @('-PullRequest', '4')).Output | ConvertFrom-Json
+        Assert-True $gate.pass "passes ($(@($gate.conditions | Where-Object { -not $_.pass } | ForEach-Object { $_.detail }) -join '; '))"
+        Assert-Equal $head $gate.pullRequest.headCommit 'head commit'
+        # The current branch's pull request is found without a number.
+        $implicit = (Invoke-Plugin 'scripts/Test-MergeGate.ps1').Output | ConvertFrom-Json
+        Assert-Equal 4 $implicit.pullRequest.number 'pull request of the current branch'
+    }
+
+    # What /heavyflow:tracker-sync does.
+    Test-Case 'Sync: a new tracker row becomes an issue on the Project' {
+        $trackerPath = Join-Path (Join-Path $project 'Documentation') 'ImplementationTracker.md'
+        $text = [System.IO.File]::ReadAllText($trackerPath)
+        $marker = "`n`n## Languages"
+        $newRow = "`n| A3 | Add a greeting with a `"quoted`" title | M1 | | A1, A2 | [Greetings](Greetings.md) |"
+        [System.IO.File]::WriteAllText($trackerPath, $text.Replace($marker, $newRow + $marker), $utf8)
+
+        $integrity = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-Check', 'TrackerIntegrity')
+        Assert-Equal 0 $integrity.ExitCode "tracker integrity ($($integrity.Output))"
+
+        $dryRun = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-DryRun')
+        Assert-Equal 0 $dryRun.ExitCode "dry run exit code ($($dryRun.Output))"
+        Assert-Contains @($dryRun.Output) "Would create issue 'A3: Add a greeting with a `"quoted`" title' [M1, Greetings, Todo; depends on A1, A2]" 'dry run line'
+        Assert-Contains @($dryRun.Output) '1 issue(s) to create' 'dry run totals'
+        Assert-Equal 3 @((Get-State).issues).Count 'the dry run created nothing'
+
+        $run = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1'
+        Assert-Equal 0 $run.ExitCode "exit code ($($run.Output))"
+        Assert-Contains @($run.Output) 'Created #5 A3' 'created line'
+        Assert-Contains @($run.Output) 'Wrote 1 issue link(s) into Documentation/ImplementationTracker.md' 'tracker line'
+
+        $state = Get-State
+        $issue = @($state.issues | Where-Object { $_.number -eq 5 })[0]
+        Assert-Equal 'A3: Add a greeting with a "quoted" title' $issue.title 'issue title, with its quotes'
+        Assert-Equal 'M1' $issue.milestone.title 'issue milestone'
+        Assert-Contains @($issue.body) 'Depends on: #1, #2' 'issue dependencies'
+        Assert-Contains @($issue.body) 'blob/main/Documentation/Greetings.md' 'issue reference'
+        $item = @($state.items | Where-Object { $_.content.number -eq 5 })[0]
+        Assert-Equal 'Todo' $item.status 'Project status'
+        Assert-Equal 'A3' $item.'tracker id' 'Tracker ID field'
+        Assert-Equal 'Greetings' $item.system 'System field'
+        Assert-Contains @([System.IO.File]::ReadAllText($trackerPath)) '| A3 | Add a greeting with a "quoted" title | M1 | [#5](https://github.com/example-owner/scratch-project/issues/5) | A1, A2 |' 'tracker row'
+
+        $again = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-DryRun')
+        Assert-Contains @($again.Output) '0 issue(s) to create, 0 to link, 0 to add' 'a second run finds nothing to do'
+        $roadmap = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-RequireGitHub', '-Check', 'RoadmapLinks,TrackerIntegrity')
+        Assert-Equal 0 $roadmap.ExitCode "roadmap check ($($roadmap.Output))"
+    }
+
+    # What bootstrap phase 7 does for the Project.
+    Test-Case 'Setup: an existing complete Project needs only its link' {
+        $result = Invoke-Plugin 'scripts/Initialize-GitHubProject.ps1' @('-DryRun')
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        Assert-Contains @($result.Output) "Project 1 of example-owner: 'Scratch'" 'project line'
+        Assert-Contains @($result.Output) 'Would link the Project to example-owner/scratch-project' 'link step'
+        Assert-True ($result.Output -notmatch 'Would (create|add|set)') 'nothing else to do'
+        Assert-Contains @($result.Output) 'Dry run: nothing was changed.' 'dry run line'
+    }
+
+    Test-Case 'Setup: a Project is created from nothing' {
+        $state = Get-State
+        $state.project = $null
+        $state.items = @()
+        $state.fields = @()
+        $state.milestones = @('M1')
+        [System.IO.File]::WriteAllText($statePath, (ConvertTo-Json -InputObject $state -Depth 30), $utf8)
+        $configPath = Join-Path (Join-Path $project '.claude') 'heavyflow.json'
+        $configText = [System.IO.File]::ReadAllText($configPath)
+        [System.IO.File]::WriteAllText($configPath, $configText.Replace('"number": 1', '"number": 0'), $utf8)
+
+        $dryRun = Invoke-Plugin 'scripts/Initialize-GitHubProject.ps1' @('-DryRun')
+        Assert-Contains @($dryRun.Output) "Would create milestone 'Later'" 'milestone step'
+        Assert-Contains @($dryRun.Output) "Would create Project 'Scratch' for example-owner" 'project step'
+        Assert-True ($null -eq (Get-State).project) 'the dry run created nothing'
+
+        $run = Invoke-Plugin 'scripts/Initialize-GitHubProject.ps1'
+        Assert-Equal 0 $run.ExitCode "exit code ($($run.Output))"
+        Assert-Contains @($run.Output) 'Project number: 1' 'project number line'
+        $state = Get-State
+        Assert-Equal 'M1,Later' (@($state.milestones) -join ',') 'milestones'
+        $names = @($state.fields | ForEach-Object { $_.name })
+        Assert-Equal 'Title,Status,System,Tracker ID,Start date,Target date' ($names -join ',') 'fields'
+        $status = @($state.fields | Where-Object { $_.name -eq 'Status' })[0]
+        Assert-Equal 'Todo,In progress,Decision needed,Done' (@($status.options | ForEach-Object { $_.name }) -join ',') 'Status options'
+        $system = @($state.fields | Where-Object { $_.name -eq 'System' })[0]
+        Assert-Equal 'Greetings,Languages' (@($system.options | ForEach-Object { $_.name }) -join ',') 'System options'
+
+        # With the Project in place, the sync adds every existing issue to it.
+        [System.IO.File]::WriteAllText($configPath, $configText, $utf8)
+        $sync = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1'
+        Assert-Equal 0 $sync.ExitCode "sync exit code ($($sync.Output))"
+        Assert-Contains @($sync.Output) '0 issue(s) created, 0 linked, 4 added to Project 1' 'sync totals'
+    }
+}
+finally
+{
+    $env:PATH = $savedPath
+    $env:HEAVYFLOW_FAKE_GH_STATE = $savedState
+    $env:GH_TOKEN = $savedToken
+    if (Test-Path -LiteralPath $scratch)
+    {
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-TestTotal
+exit (Get-TestExitCode)

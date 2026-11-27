@@ -28,73 +28,7 @@ $powershell = (Get-Process -Id $PID).Path
 $temporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('HeavyflowScriptTests' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
 
-$script:Passed = 0
-$script:Failed = 0
-$script:Problems = @()
-
-function Assert-Equal
-{
-    param($Expected, $Actual, [string] $What)
-
-    if ([string]$Expected -cne [string]$Actual)
-    {
-        $script:Problems += "${What}: expected '$Expected', got '$Actual'"
-    }
-}
-
-function Assert-True
-{
-    param($Condition, [string] $What)
-
-    if (-not $Condition)
-    {
-        $script:Problems += "${What}: expected true"
-    }
-}
-
-function Assert-Contains
-{
-    # One of the texts contains the fragment.
-    param([string[]] $Texts, [string] $Fragment, [string] $What)
-
-    if (@($Texts | Where-Object { $_ -like "*$Fragment*" }).Count -eq 0)
-    {
-        $script:Problems += "${What}: nothing contains '$Fragment' in: $($Texts -join ' | ')"
-    }
-}
-
-function Test-Case
-{
-    param([string] $Name, [scriptblock] $Body)
-
-    if ($Filter -and ($Name -notlike "*$Filter*"))
-    {
-        return
-    }
-    $script:Problems = @()
-    try
-    {
-        & $Body
-    }
-    catch
-    {
-        $script:Problems += "error: $($_.Exception.Message)"
-    }
-    if ($script:Problems.Count -eq 0)
-    {
-        $script:Passed++
-        Write-Output "PASS $Name"
-    }
-    else
-    {
-        $script:Failed++
-        Write-Output "FAIL $Name"
-        foreach ($problem in $script:Problems)
-        {
-            Write-Output "    $problem"
-        }
-    }
-}
+. (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 
 function New-TestProject
 {
@@ -754,10 +688,19 @@ Test-Case 'Tracker text: a table is not converted until all its items have issue
     Assert-Contains $result.Warnings 'B1 has no issue yet' 'second table'
 }
 
-Remove-Item -LiteralPath $temporaryRoot -Recurse -Force -ErrorAction SilentlyContinue
-Write-Output "$($script:Passed) passed, $($script:Failed) failed"
-if (($script:Failed -gt 0) -or (($script:Passed + $script:Failed) -eq 0))
-{
-    exit 1
+# ---------------------------------------------------------------------------
+# GitHub CLI
+# ---------------------------------------------------------------------------
+
+Test-Case 'GitHub CLI: arguments are quoted for the command line' {
+    Assert-Equal 'plain' (ConvertTo-CommandLineArgument 'plain') 'a plain word'
+    Assert-Equal '"two words"' (ConvertTo-CommandLineArgument 'two words') 'spaces'
+    Assert-Equal '"say \"hi\""' (ConvertTo-CommandLineArgument 'say "hi"') 'double quotes'
+    Assert-Equal '"C:\My Folder\\"' (ConvertTo-CommandLineArgument 'C:\My Folder\') 'a trailing backslash before the closing quote'
+    Assert-Equal 'C:\Plain\' (ConvertTo-CommandLineArgument 'C:\Plain\') 'backslashes without spaces'
+    Assert-Equal '""' (ConvertTo-CommandLineArgument '') 'an empty argument'
 }
-exit 0
+
+Remove-Item -LiteralPath $temporaryRoot -Recurse -Force -ErrorAction SilentlyContinue
+Write-TestTotal
+exit (Get-TestExitCode)
