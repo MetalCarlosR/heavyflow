@@ -1,0 +1,542 @@
+# heavyflow plugin design
+
+**Status:** Approved by the developer on 2026-11-27, with the decisions
+recorded under [decisions taken](#decisions-taken). No decision is open. The
+[README](../README.md) describes what is built.
+**Date:** 2026-11-27.
+**Scope:** A Claude Code plugin, named `heavyflow`, that packages a project
+workflow for heavy, long-running projects, so that it can be installed in any
+project. This document fixes the plugin's layout, skills, reviewer agent,
+scripts, templates, per-project configuration file, installation, and
+publication.
+
+The workflow was first used in a private project, called "the source
+project" here. This repository will be public, so nothing in it names that
+project or its contents; the file-by-file record of what was taken from it
+is kept outside this repository. Examples use placeholders such as
+`<owner>`, `<repository>`, and tracker IDs such as `A1`.
+
+## Summary
+
+The workflow has two halves, and the plugin covers both:
+
+- **Setup:** document the project (charter, conventions, architecture and
+  decision documents), review and agree the decisions, write an
+  implementation tracker with IDs, dependencies, and milestones, turn it into
+  GitHub issues, and create a GitHub Project with its fields and views.
+- **Execution:** an orchestrator session plans work and proposes sub-sessions
+  as cards with a recommended model and effort; each sub-session claims,
+  implements, and finishes one tracker item in its own worktree; a reviewer
+  agent runs once; the developer answers one merge question per pull request.
+
+The content is split into three layers:
+
+| Layer | Holds | Lives in |
+| --- | --- | --- |
+| **Method** | Skills, the reviewer agent, scripts, the checks, and document templates. Nothing in it names a project. | This plugin |
+| **Personal preferences** | How a developer likes agents to work, in any project. | Each developer's user-level `CLAUDE.md`. `preferences/CLAUDE.md` is an example to copy from by hand. |
+| **Project facts** | Repository and Project identifiers, tracker files, build and test commands, document paths, models, language-specific checks, protected paths. | Each project: its documents, generated from the templates, and one small config file, `.claude/heavyflow.json` |
+
+## Claude Code facts this design relies on
+
+Checked on 2026-11-27 against the current documentation at
+`code.claude.com/docs` (plugin manifest reference, plugin components, install,
+loading, marketplace, and command references; skills; hooks). Claude Code
+2.1.319, GitHub CLI 2.103, and Windows PowerShell 5.1 are installed on the
+development machine; PowerShell 7 is not.
+
+| Fact | Consequence for the design |
+| --- | --- |
+| A plugin is a folder with an optional `.claude-plugin/plugin.json`; components sit in default folders at the plugin root: `skills/<name>/SKILL.md`, `agents/*.md`, `hooks/hooks.json`. | The layout below uses only default locations. |
+| A plugin skill is run as `/<plugin>:<skill>`. The skills page says the bare `/<skill>` also works when no other command has that name. An agent is named `<plugin>:<agent>`. | Commands read `/heavyflow:task-start`. The bare form is checked during the build. |
+| `${CLAUDE_PLUGIN_ROOT}` is replaced with the plugin's install path in skill and agent text. It is not an environment variable of the commands Claude runs. | Skills write script paths with `${CLAUDE_PLUGIN_ROOT}`. |
+| Plugin agents accept `model`, `effort`, `tools`, and `disallowedTools`; `permissionMode`, `hooks`, and `mcpServers` are ignored. | The reviewer needs only supported fields. |
+| A plugin's hooks are registered in every session that loads the plugin and fire whether or not its skills are used. | See [the protective hook](#protective-hook). |
+| The plugin layout has no component for permission rules. | Permission rules stay in each project's `.claude/settings.json`, generated from a template. |
+| A `CLAUDE.md` at the plugin root is not loaded, and validation warns about it. | The example preferences are in `preferences/CLAUDE.md`. |
+| A repository can be its own marketplace: `.claude-plugin/marketplace.json` lists the plugin with `"source": "./"`. A marketplace is added from a local folder or a Git repository. | One repository serves as plugin and marketplace. |
+| A plugin from a marketplace added from a local folder loads in place; edits apply at the next session start or `/reload-plugins`. A plugin from a Git marketplace is copied into a cache, and an update is detected by its version: the manifest's `version` if set, otherwise the commit. | See [install and update](#install-and-update). |
+| Install scopes: user (every project on the machine), project (`.claude/settings.json`; each collaborator installs once per clone), and local. | User scope is the default recommendation. |
+| `claude plugin validate <folder> --strict` checks a plugin; `claude --plugin-dir <folder>` loads one for a single session. | Both are used in the phase 2 validation. |
+| Files in a plugin's `bin/` folder are put on the shell's `PATH`, but claude.ai and Cowork refuse a plugin that has one. | No `bin/` folder; scripts are called by path. |
+
+## Layout
+
+```text
+heavyflow/                          the repository; the local folder may keep its name
+├── .claude-plugin/
+│   ├── plugin.json                 name, description, version, author, licence
+│   └── marketplace.json            lists this plugin with "source": "./"
+├── README.md                       what it is, requirements, install, update, first use
+├── CHANGELOG.md
+├── LICENSE
+├── action.yml                      GitHub action: runs the checks in a project's pull requests
+├── Documentation/
+│   └── Design.md                   this document
+├── skills/
+│   ├── project-bootstrap/
+│   │   ├── SKILL.md                phase list, rules, resume logic
+│   │   └── phases/                 one file per phase, read when reached
+│   ├── orchestrate/
+│   │   ├── SKILL.md                role, rules, session procedure, limits
+│   │   ├── briefing.md             cards, brief template, two-step start
+│   │   └── questions-and-merging.md   provisional; built last
+│   ├── task-start/SKILL.md
+│   ├── task-finish/SKILL.md
+│   ├── task-merge/SKILL.md
+│   └── tracker-sync/SKILL.md
+├── agents/
+│   └── reviewer.md                 heavyflow:reviewer
+├── scripts/                        run from the plugin by the skills
+│   ├── Common.ps1                  config, tracker parsing, GitHub helpers
+│   ├── Get-WorkflowConfig.ps1
+│   ├── Get-WorkflowItem.ps1
+│   ├── Test-MergeGate.ps1
+│   ├── Initialize-GitHubProject.ps1
+│   └── Sync-TrackerIssues.ps1
+├── checks/
+│   ├── Common.ps1
+│   ├── Invoke-RepoChecks.ps1
+│   ├── Checks/                     DocumentationLinks, RoadmapLinks,
+│   │                               LinkedIssues, TrackerIntegrity
+│   └── Tests/                      fixture runner and fixtures
+├── templates/                      files generated into a project
+│   ├── heavyflow.json
+│   ├── AGENTS.md, CLAUDE.md
+│   ├── Documentation/              document templates
+│   ├── claude/                     settings.json, and the hook with its test
+│   └── github/                     pull request workflow
+├── schema/
+│   └── heavyflow.schema.json
+├── preferences/
+│   └── CLAUDE.md                   example user-level preferences
+└── tests/
+    ├── Invoke-PluginTests.ps1      runs every script, check, and hook test
+    ├── Data/                       recorded GitHub data for the script tests
+    └── FakeGh/                     a stand-in for the GitHub CLI, for end-to-end runs
+```
+
+Names follow the source project's convention where the tool does not fix
+them: PascalCase for documents and `Verb-Noun.ps1` for scripts. Folder names
+that Claude Code defines (`skills`, `agents`) keep their own spelling.
+
+## Skills
+
+| Skill | Typed as | Purpose | Trigger |
+| --- | --- | --- | --- |
+| `project-bootstrap` | `/heavyflow:project-bootstrap [phase]` | Walks the setup phases, with a confirmation point after each. | The developer asks to set up a project with this workflow, or to continue a setup already begun. |
+| `orchestrate` | `/heavyflow:orchestrate` | Makes the session the project's orchestrator: it reports state, chooses ready work, proposes sub-sessions, reviews their results, and reports to the developer. | A session is started as the orchestrator. |
+| `task-start` | `/heavyflow:task-start <ID> [--check]` | Claims a tracker item and sets up its branch and draft pull request. | Starting work on a tracker item; a brief says "Start with". |
+| `task-finish` | `/heavyflow:task-finish` | Validates, documents, checks, reviews once, and marks the pull request ready. | The implementation on a task branch is complete. |
+| `task-merge` | `/heavyflow:task-merge [number]` | Checks the merge gate, asks the one merge question, squash merges, and cleans up. | A ready pull request is to be merged. |
+| `tracker-sync` | `/heavyflow:tracker-sync` | Creates the issues and Project items for tracker rows that have none, after a dry run, and writes their links into the tracker. | Rows were added to a tracker after the first conversion. |
+
+Every skill first reads the project's config with `Get-WorkflowConfig.ps1`
+and stops with a clear message when the file or a value it needs is missing.
+Agents may run the three task skills when a brief tells them to.
+
+### `project-bootstrap`
+
+Each phase ends by showing what it produced and asking the developer to
+confirm before the next phase starts. Progress is recorded in the config
+file, so a setup can continue in a later session. Each phase first looks at
+what the project already has and offers to keep, adapt, or skip it, so the
+skill also serves a project that already has documents or issues.
+
+| # | Phase | Produces | Confirmation |
+| --- | --- | --- | --- |
+| 0 | **Preflight** | Checks Git, the GitHub CLI, and that the developer is signed in with the `project` scope. Asks the developer to choose the models and the effort range for this project, with the standard as the default. Writes the config skeleton and the branch prefix. | The phase plan, the models, and the effort range. |
+| 1 | **Charter** | `AGENTS.md` from an interview, and `CLAUDE.md` that includes it. | The charter text. |
+| 2 | **Conventions and documentation base** | The documentation index, the conventions, and the development setup guide. | The conventions. |
+| 3 | **Architecture and decisions** | One decision document per topic, each with a status, a date, a scope, and agreed decisions kept apart from proposals. | The list of documents and each one's status. |
+| 4 | **Decision review** | A pass over every recorded decision and proposal: confirm, change, accept, or reject. Outcomes go into the documents and a review record. | That the review is complete. |
+| 5 | **Roadmap and tracker** | The roadmap with milestones, an optional milestone plan, the implementation tracker with IDs, dependencies, and milestones, and the one-page summary. | The tracker. |
+| 6 | **Workflow documents and tooling** | The team workflow, the orchestrator guide for this project, the agent tooling guide, the permission settings, the pull request workflow, and, if chosen, the hook. | The generated files. |
+| 7 | **GitHub** | Repository merge settings, milestones, the Project with its fields, one issue per item, and the tracker converted to link its issues. Every group of changes is shown as a dry run first. | Each dry run, before anything is written. |
+| 8 | **Project views** | The table, board, and roadmap views. | The views, read back from GitHub. |
+| 9 | **Verification** | Runs the checks and `task-start <ID> --check` on one ready item, and reports what is set up. | None; it is the hand-over. |
+
+Rules that hold in every phase:
+
+- **Credentials:** the skill never types, reads, or stores a password, token,
+  or code. When the GitHub CLI is signed out or lacks the `project` scope, it
+  gives the developer the command to run and waits.
+- **Phase 8 has no API:** GitHub offers no way to create Project views from
+  the command line. The skill does this step through the browser with the
+  developer already signed in, or gives the developer the list of views to
+  create by hand. If a sign-in page appears, it stops and asks the developer
+  to sign in.
+- **Repository creation:** the skill does not create a GitHub repository on
+  its own. Phase 7 stops when there is no remote and asks the developer.
+- **Decisions belong to the developer:** phases 1 to 5 record what the
+  developer decides. The skill proposes and asks; it does not settle open
+  decisions itself.
+
+### `orchestrate`
+
+The procedure is in the skill; the project's own facts stay in a short
+orchestrator guide in the project. Project tracking and the orchestrator are
+the core of the plugin.
+
+| Part | Content |
+| --- | --- |
+| **Role and rules** | The orchestrator plans, briefs, reviews, and reports. It does not implement tasks or make architectural decisions. One sub-session per item, each in its own worktree and branch. |
+| **Session start** | Read the documents the config lists, check the repository state and existing worktrees, read the trackers and the live state on GitHub with `Get-WorkflowItem.ps1 -All`, and report what is in progress, ready, and blocked. |
+| **Choosing work** | An item is ready when its issue is open and unassigned, its status is the "todo" status, no open pull request covers it, and every dependency is closed. Among ready items: earliest milestone first, then the project's priority labels, then the order its own guide gives. Parallel sub-sessions only for items that touch separate files. |
+| **Model and effort** | A recommendation for every proposed sub-session, with a one-line reason, taken from the models and the effort range the project chose; the developer decides. |
+| **Session cards** | Where the environment offers cards: the title ends with the recommendation, the brief opens with `Recommended: <model>, effort <level> - <reason>`, and the card is pre-set when the environment allows it. Elsewhere: a choice menu, or the brief as text for the developer to start by hand. |
+| **Briefs** | The brief template, including the two-step start (`ready`, then `start` after the model and effort are switched). |
+| **Reviewing a result** | Run the reviewer or read its posted report, then check scope, validation, conventions, links to the issue, and that the report separates what was verified from what was not. |
+| **After a batch** | A summary of what merged, open follow-ups, and the next ready items as cards. |
+| **Multi-agent workflows** | Only with the developer's explicit opt-in. The orchestrator runs read-only ones; any that change files run inside a sub-session. |
+| **Limits** | No merge without the developer's go-ahead; force pushes, hard resets, cleans, and branch deletion are always asked; no silent choice of model or effort; no item claimed by someone else. |
+
+**Questions and merging through the orchestrator's chat** is on by default:
+a sub-session ends its turn with its question, the orchestrator asks the
+developer and sends back the answer in the developer's words, and the
+orchestrator runs `task-merge` on the developer's yes. It was adopted in the
+source project on 2026-11-26 and is in its first real use, so it is kept in
+its own file, `questions-and-merging.md`, marked provisional, built last, and
+switched by one config value. With the switch off, each sub-session asks the
+developer in its own chat and merges there.
+
+### `task-start`, `task-finish`, `task-merge`
+
+| Skill | Steps | Project values it reads |
+| --- | --- | --- |
+| `task-start <ID> [--check]` | Fetch; read the item's state with `Get-WorkflowItem.ps1`; print every reason it is not ready and stop, or continue. Create `<prefix>/<ID>-<description>` from the base branch, make the empty start commit, push, open the draft pull request with the objectives as a checklist and `Closes #<n>`, and only then assign the issue and set its status, so a failed push claims nothing. | Repository, Project, status names, base branch, and ID pattern. The branch prefix is the Git setting `heavyflow.branchPrefix`, asked once. |
+| `task-finish` | Identify the task from the branch and pull request; run the project's validation commands, all of which must pass; update current-state guides; run the checks; commit; run the reviewer once and fix blocking findings, with one more run only if there were any; add other findings to the pull request as follow-ups; push; mark ready; post the reviewer's report; request review when a second collaborator exists; report. | Build and test commands, the project's own checks, and the reviewer's model and effort. |
+| `task-merge [number]` | Evaluate the gate with `Test-MergeGate.ps1`: not a draft, mergeable, checks passed on the latest commit, and either another developer's approval or, with one collaborator, a reviewer report whose result is clean. Ask once whether to merge. Squash merge, delete the branch, clean up locally, and confirm the issues are closed and done. | Required check names. |
+
+Approvals that always apply: the one merge question per pull request; force
+pushes, `git reset --hard`, `git clean`, and branch deletion always ask. A
+yes to the merge covers deleting the merged branch and nothing else. Pushes
+to the task branch and edits to pull requests, issues, and the Project need
+no question, as the light workflow defines.
+
+## Reviewer agent
+
+`agents/reviewer.md`, named `heavyflow:reviewer`. It has read-only tools,
+four review areas (boundaries, documentation and tracking, conventions,
+correctness), three severities (`blocking`, `major`, `minor`), and a fixed
+report format, because `task-finish` and `task-merge` read the report's first
+and last lines.
+
+The agent file contains no project rules. It learns them at run time:
+
+1. It reads the config. `documents.reviewAgainst` lists the documents to
+   review against: by default the charter, the conventions, and the team
+   workflow, plus whichever architecture documents the project adds.
+2. `documents.reviewFocus`, if set, names a short project document with the
+   boundary rules that no script can check, for example "domain-specific
+   logic stays out of the core library" or "a third-party library is used
+   only inside its wrapper".
+3. For a branch with a tracker ID, it reads the item's issue and the decision
+   documents on its `Reference:` line.
+4. It runs the checks first. Every finding is blocking.
+5. It reviews the diff against the base branch and reports.
+
+```text
+Reviewed <full commit SHA> on <model> against <base branch>
+Rules read: <files>
+
+## Boundaries
+- [blocking|major|minor] <file>:<line>: <problem> - <fix>
+
+## Documentation and tracking
+## Conventions
+## Correctness
+
+Result: clean
+```
+
+The last line is `Result: clean` when there are no blocking findings and
+`Result: changes needed` otherwise.
+
+The agent asks for the model and effort the project chose for reviews; a
+session that cannot provide that model runs it on its own and the report says
+which.
+
+## Scripts
+
+All scripts run on Windows PowerShell 5.1 and avoid everything newer: no
+ternary, `??`, `?.`, or `&&`; ASCII-only files; no modules beyond `git` and
+`gh`. They therefore also run on PowerShell 7.
+
+**Scripts report; skills act.** The scripts that skills call during a task
+only read. Every command that changes something, such as a push, a pull
+request edit, a status change, or a merge, is run by the skill as its own
+`git` or `gh` command, where the permission rules and the developer can see
+it. The two setup scripts do write; they run after a dry run that the
+developer approved.
+
+| Script | Reads or writes | Does |
+| --- | --- | --- |
+| `Get-WorkflowConfig.ps1` | Reads | Finds the repository root, also from a worktree, reads `.claude/heavyflow.json`, applies defaults, validates, and prints the result as JSON. |
+| `Get-WorkflowItem.ps1 -Id <ID>` or `-All` | Reads | Prints an item's issue, assignees, milestone, dependencies and their states, Project status, open pull requests, whether it is ready, every reason it is not, and the identifiers a status change needs. `-All` lists every item, for the orchestrator. |
+| `Test-MergeGate.ps1 -PullRequest <n>` | Reads | Prints each gate condition with pass or fail and the reason. |
+| `Initialize-GitHubProject.ps1 [-DryRun]` | Writes | Creates the milestones and the Project, links it to the repository, sets the Status options, and adds the System, Tracker ID, Start date, and Target date fields. Safe to run again. |
+| `Sync-TrackerIssues.ps1 [-DryRun]` | Writes | Creates an issue for every tracker row that has none, with its milestone and `Depends on:` line, adds it to the Project with its fields, and reports the issue numbers to write into the tracker. |
+
+The decision logic of the reading scripts takes its GitHub data as an
+argument, so tests feed it recorded data and need no network.
+
+## Checks
+
+`checks/` holds the entry script, the shared helpers, the fixture runner, and
+the checks that are about the workflow rather than about a language:
+
+| Check | Rule |
+| --- | --- |
+| `DocumentationLinks` | Every relative link and anchor in the configured documents resolves. |
+| `RoadmapLinks` | Every tracker item links to an issue with the same ID, and the issue's dependencies and milestone match the tracker. |
+| `LinkedIssues` | On a branch named with a tracker ID, the pull request title starts with the ID and its body closes, or marks as partial, that item's issue. |
+| `TrackerIntegrity` | IDs are unique, every dependency names an existing item, there is no dependency cycle, and every milestone is one the config lists. The setup needs it before any issue exists, and a broken dependency would otherwise stop the issue sync halfway. |
+
+Decided on 2026-11-27: the checks stay in the plugin and reach a project
+from the plugin's public GitHub repository. Nothing is copied.
+
+- **Locally:** the skills and the reviewer run the installed plugin's entry
+  script against the project.
+- **In pull requests:** the project's workflow file is a few lines that call
+  the plugin's GitHub action, pinned to a release tag. The repository is
+  public, so the workflow needs no token or secret.
+- **A project's own checks,** such as boundary rules for its language and
+  build system, are files in the folder the config names. The entry script
+  loads them after the general ones, with the project's rule data.
+- **Versions:** a local run uses the installed plugin; a pull request run
+  uses the pinned tag. Raising the pin is a one-line change in the project.
+
+The GitHub action cannot be tested until the public repository exists; its
+first use in a project is its test.
+
+## Templates
+
+Templates are skeletons with guidance for the bootstrap skill, which fills
+them from the interview and removes the guidance. Paths are defaults; the
+config records where each document actually is.
+
+| Template | Becomes | Content |
+| --- | --- | --- |
+| `heavyflow.json` | `.claude/heavyflow.json` | The config, with placeholders. |
+| `AGENTS.md` | `AGENTS.md` | Charter: overview, vision, objectives, components, principles, methodology, rules for AI agents, scope and non-goals, current status. The agent rules are complete; the rest are prompts. |
+| `CLAUDE.md` | `CLAUDE.md` | One line that includes `AGENTS.md`. |
+| `Documentation/README.md` | Documentation index | Reading order and document list. |
+| `Documentation/Conventions.md` | Conventions | Text and whitespace, file naming, documentation and decisions, paths and generated output, and a placeholder for language rules. |
+| `Documentation/DevelopmentSetup.md` | Development setup guide | Tools and commands, with the GitHub CLI section filled in. |
+| `Documentation/DecisionRecord.md` | One per architecture topic | Status, decision date, scope, a table of agreed decisions with rationale and alternatives, a separate "Proposed" section, open questions. |
+| `Documentation/DecisionReview.md` | Decision review record | How the review works, progress per topic, outcomes. |
+| `Documentation/Roadmap.md` | Roadmap | Milestones with targets, boundaries, planning still required. |
+| `Documentation/MilestonePlan.md` | Optional milestone plan | Capacity, estimates, schedule, acceptance criteria, cut-lines. |
+| `Documentation/ImplementationTracker.md` | Tracker, one per component | How to use it, the summary table, and one table per system with ID, item, milestone, issue, dependencies, and reference. |
+| `Documentation/ProjectTracker.md` | One-page summary | Where status lives, totals per component and milestone. |
+| `Documentation/TeamWorkflow.md` | Team workflow | Branching, branch names, the pull request as the plan, the light workflow, the merge gate in solo and two-developer form, several items in one pull request, commit messages, repository settings. |
+| `Documentation/OrchestratorGuide.md` | The project's orchestrator guide | Project at a glance, where knowledge lives, the project's priorities when choosing work, pending items. |
+| `Documentation/AgentTooling.md` | Agent tooling guide | What the plugin provides, the project's settings and permissions, the hook if installed, the reviewer's report format. |
+| `Documentation/RepoChecks.md` | Checks guide | What each check enforces, how to run them, how to add a project check. |
+| `Documentation/ReviewFocus.md` | Optional review focus | Project rules for the reviewer that no script checks. |
+| `claude/settings.json` | `.claude/settings.json` | Permission rules: read-only `git` and `gh` commands and task-branch updates allowed; force pushes, pushes to the base branch, hard resets, cleans, and branch deletion asked. Rules for the project's validation commands are generated from the config. |
+| `github/RepoChecks.yml` | `.github/workflows/RepoChecks.yml` | Calls the plugin's GitHub action on every pull request event. |
+
+### Protective hook
+
+A protective hook runs before every file edit by an agent and blocks edits
+to paths that must not be edited by hand, such as a pinned third-party
+folder, build output, or generated project files, with a message that names
+the rule. The generalized hook resolves the edited path, finds the checkout
+it belongs to, also for worktrees and submodules, fails closed, and reads
+its rules, each a path pattern and a reason, from `protectedPaths` in the
+config.
+
+Decided on 2026-11-27: the hook is installed per project, not registered by
+the plugin. The bootstrap asks whether the project has paths agents must
+never edit; if so, it copies the hook script and its test into the project's
+`.claude/hooks/` and registers it in the project's settings. It then runs
+only there, and a collaborator who clones the project is protected without
+the plugin. A plugin hook would start a PowerShell process before every file
+edit in every project where the plugin is enabled, about 0.2 seconds each as
+measured on the development machine, and would report a failed hook on every
+edit on a system without `powershell.exe`.
+
+## Per-project config file
+
+`.claude/heavyflow.json`, committed to the project. It is the only place the
+skills, the agent, and the scripts look for project facts. The JSON Schema in
+`schema/` documents it for editors; the config script does the validation
+itself, because Windows PowerShell 5.1 has no schema validator.
+
+| Key | Meaning | Default or example |
+| --- | --- | --- |
+| `version` | Format version of this file. | `1` |
+| `repository.owner`, `repository.name` | The GitHub repository. | `<owner>`, `<repository>` |
+| `repository.baseBranch` | The branch that tasks start from and merge into. | `main` |
+| `project.owner`, `project.number` | The GitHub Project that holds the items. | `<owner>`, `<number>` |
+| `project.title` | The Project's title, used when it is created. | `<Project title>` |
+| `project.statuses` | The names of the four Status options: `todo`, `inProgress`, `decisionNeeded`, `done`. | `Todo`, `In progress`, `Decision needed`, `Done` |
+| `project.fields` | The names of the Project fields: `system`, `trackerId`, `startDate`, `targetDate`. | `System`, `Tracker ID`, `Start date`, `Target date` |
+| `tracker.files` | The tracker documents, one per component. | `["Documentation/ImplementationTracker.md"]` |
+| `tracker.summary` | The one-page summary. | `Documentation/ProjectTracker.md` |
+| `tracker.idPattern` | The form of a tracker ID, as a regular expression. | `[A-Z][0-9]+` |
+| `tracker.milestones` | The milestones in order, each with a name and an optional due date. | `[{ "name": "M1", "dueOn": "<date>" }, { "name": "Later" }]` |
+| `tracker.priorityLabels` | Issue labels the orchestrator prefers among ready items. | `[]` |
+| `documents.root` | The documentation folder. | `Documentation` |
+| `documents.charter` | The charter. | `AGENTS.md` |
+| `documents.readFirst` | What every session reads before work; briefs list them. | Charter, index, conventions, development setup |
+| `documents.teamWorkflow`, `documents.orchestratorGuide` | Where those two documents are. | Under `documents.root` |
+| `documents.reviewAgainst` | What the reviewer reviews against. | Charter, conventions, team workflow |
+| `documents.reviewFocus` | Optional project rules for the reviewer. | Not set |
+| `documents.linkCheckRoots` | Folders and files whose links are checked. | `["Documentation", "AGENTS.md"]` |
+| `validation.commands` | The commands `task-finish` runs, in order, each with a name; all must pass. | `[{ "name": "Build", "run": "<command>" }, { "name": "Test", "run": "<command>" }]` |
+| `checks.projectChecks` | Optional folder with the project's own checks and their rule data. | Not set |
+| `checks.excludedPaths` | Folders the checks never scan. | `[".git", "out", "build"]` |
+| `merge.requiredChecks` | Names of pull request checks that must have succeeded before a merge. | `["Repository checks"]` |
+| `models.preferred` | The models the orchestrator recommends from. Chosen by the developer in phase 0. | The standard: `Opus 5.5`, `Fable` |
+| `models.minimumEffort`, `models.maximumEffort` | The effort range the orchestrator recommends within. Chosen by the developer in phase 0. | The standard: `high` to `max` |
+| `models.reviewer` | The reviewer's model and effort. Chosen by the developer in phase 0. | The standard: `Fable`, `xhigh` |
+| `orchestrator.decisionsThrough` | Where the developer answers questions and merge requests: `orchestrator` or `sub-session`. | `orchestrator` |
+| `protectedPaths` | The hook's rules, each a path pattern and a reason. | `[]` |
+| `setup.completedPhases` | The bootstrap phases already confirmed. | `[]` |
+
+Deliberately not in the file:
+
+- **The branch prefix** is the developer's, not the project's. It is the Git
+  setting `heavyflow.branchPrefix`, which worktrees share.
+- **GitHub's internal identifiers** for the Project, its fields, and its
+  options are looked up when needed, so recreating a field breaks nothing.
+- **Credentials** of any kind.
+- **The merge method.** Squash merging is part of the method.
+
+## What stays in each project
+
+Not part of the plugin, because it describes one project rather than the
+method:
+
+- The charter's content, the architecture and decision documents, the
+  roadmap, the milestone plan, and the tracker's items.
+- Language rules in the conventions: naming, file layout, formatting.
+- Language-specific checks and their rule data, such as rules about which
+  code may include or link what.
+- Build and test commands and the build-and-test CI workflow. Only the
+  commands' text is recorded in the config.
+- The paths the hook protects.
+- Start and target dates, which the developer sets by hand on the Project.
+- Labels, milestone names, and dates.
+
+## Example preferences
+
+`preferences/CLAUDE.md` is an example of user-level preferences that fit this
+workflow, in general terms: work freely on a task branch and ask one merge
+question; no `cd` prefix before `git` and `gh`, and routine steps kept out of
+compound commands; session cards that show the recommended model and effort;
+a summary and next options after a batch of sub-sessions; questions and
+merges through the orchestrator's chat. A developer copies what they want
+into their own user-level `CLAUDE.md`; the plugin never writes there. The
+README says how.
+
+## Install and update
+
+The repository is both the plugin and its marketplace.
+
+| Situation | Commands | Behaviour |
+| --- | --- | --- |
+| **From the public GitHub repository** | `claude plugin marketplace add <owner>/heavyflow`, then `claude plugin install heavyflow@heavyflow` | Copied into the plugin cache. |
+| **Update** | `claude plugin update heavyflow@heavyflow`, or auto-update switched on for the marketplace | A new version is fetched when the manifest's `version` changed. |
+| **From a local folder, while developing the plugin** | `claude plugin marketplace add <path to the folder>`, then the same install | Loaded in place. Edits apply at the next session start or `/reload-plugins`. |
+| **One session, for testing** | `claude --plugin-dir <path to the folder>` | Loaded for that session only. |
+
+- **Scope:** user scope, so the plugin is present in every project and in
+  every worktree a sub-session works in. A project that should enable it for
+  collaborators lists it in its `.claude/settings.json`.
+- **Version:** the manifest carries a `version`, raised with each release
+  and noted in `CHANGELOG.md`, so a project is not changed by an unfinished
+  commit. Each release gets a Git tag, which projects pin in their pull
+  request workflow.
+- **Files generated into a project** (the config, settings, workflow file,
+  and documents) are not touched by a plugin update. Running the bootstrap
+  skill again offers to refresh the plugin-owned ones and shows the
+  difference.
+
+## Publication
+
+Decided on 2026-11-27: the repository will be public.
+
+- **What it needs:** a public repository on GitHub, a licence file, and a
+  release tag. A public repository and its use from other repositories'
+  workflows are free and need no token. Each project's own check runs count
+  against that project's Actions allowance, as any workflow does.
+- **Author and licence:** the manifest and the licence file name the
+  developer as the author. The developer allows others to build on the
+  plugin as long as the author is credited, and chose the MIT licence, which
+  permits any use on the condition that the copyright notice, which names
+  the author, is kept.
+- **When:** the developer decides when the repository is created and pushed.
+  Nothing is pushed before that.
+- **What must not be in it:** anything that names or describes the source
+  project, and any personal detail beyond the author's name.
+
+## Platform support
+
+Decided on 2026-11-27: Windows only for now. The scripts are written for
+Windows PowerShell 5.1 and use nothing that PowerShell 7 lacks, so the code
+itself stays portable. What is tied to Windows is how the scripts are
+started: `powershell -NoProfile -ExecutionPolicy Bypass -File ...` in the
+skills and the hook. The README states the requirement. The start command
+can become a config value when a collaborator on another system appears.
+
+## Phase 2: build order and validation
+
+Built in small commits, in this order: repository base and manifest; config
+script and schema; checks and their tests; GitHub scripts with tests on
+recorded data; reviewer agent; task skills; templates; bootstrap skill;
+`orchestrate` skill, with the provisional part last; example preferences,
+README, licence, and changelog.
+
+Validation, in a scratch project with a local bare repository as its remote:
+
+- `claude plugin validate` in strict mode, and every script, check, and hook
+  test.
+- The bootstrap skill's phases 0 to 6, and the dry runs of phase 7.
+- One `task-start` and `task-finish` cycle as far as it goes without GitHub:
+  config reading, branch creation, the start commit, the push to the local
+  remote, validation commands, checks, and a reviewer run.
+
+Not verifiable without a real GitHub repository: creating issues and the
+Project, the draft pull request, assignment and status changes, posting the
+review, the merge gate against real checks, the Project views, and the
+GitHub action. The report will say so for each.
+
+## Decisions taken
+
+By the developer on 2026-11-27:
+
+| Topic | Decision |
+| --- | --- |
+| **Name** | `heavyflow`, for plugin and marketplace: a workflow for heavy projects. |
+| **Publication** | The repository will be public. |
+| **How the checks reach a project** | From the plugin's public repository; nothing is copied into a project. Alternatives: copying the checks into each project, or running them only locally. |
+| **Models and effort** | Standard defaults, and at the start of each project the developer chooses the models and the effort range. They are project values, not personal preferences. |
+| **Routing through the orchestrator's chat** | On by default. The orchestrator and project tracking are the core of the plugin. |
+| **Platform** | Windows only for now. |
+| **Author and licence** | The developer is the author; others may build on the plugin with credit. MIT licence. |
+| **Protective hook** | Installed per project on request, not registered by the plugin. |
+| **Items added after the first conversion** | A sync script that can run again, and a `tracker-sync` skill. Alternative: a one-time conversion, with later items created by hand. |
+| **Example preferences** | Committed as a general example with nothing personal in it. |
+
+Calls made while writing the design, for the developer to check; each can be
+changed:
+
+- **Scripts report, skills act:** the scripts used during a task only read.
+- **Readiness and the merge gate are scripts**, not prose, so they are the
+  same every time and can be tested.
+- **The branch prefix is a Git setting**, not a config value.
+- **GitHub's internal identifiers are looked up**, not stored.
+- **The bootstrap adopts existing material:** each phase detects what is
+  there and offers to keep, adapt, or skip it.
+- **A manifest `version`**, raised per release.
+- **`TrackerIntegrity` is a new check**, not in the source project.
+- **No per-sub-session menu for multi-agent workflows.** The brief has a
+  line saying whether they are allowed.
+- **Defaults follow the source project:** a `Documentation` folder, its
+  document names, and English. The bootstrap asks before using them.
+- **Agents may run every skill;** the confirmation points guard the
+  bootstrap's changes.
