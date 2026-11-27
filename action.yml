@@ -1,0 +1,55 @@
+name: heavyflow repository checks
+description: Runs the heavyflow workflow checks, and the project's own checks, on a pull request.
+author: Carlos Romero
+
+# Used from a project's pull request workflow, after the project is checked
+# out:
+#
+#     - uses: actions/checkout@v4
+#     - uses: <owner>/heavyflow@<release tag>
+#
+# The job needs read permission for contents, issues, and pull requests.
+# The checks read the project's .claude/heavyflow.json.
+
+inputs:
+    require-github:
+        description: Fail, rather than warn, when a check that needs GitHub cannot reach it.
+        required: false
+        default: 'true'
+    checks:
+        description: Names of the checks to run, separated by commas. All when empty.
+        required: false
+        default: ''
+
+runs:
+    using: composite
+    steps:
+        - name: Run the heavyflow checks
+          shell: pwsh
+          env:
+              GH_TOKEN: ${{ github.token }}
+              GH_REPO: ${{ github.repository }}
+              HEAVYFLOW_REQUIRE_GITHUB: ${{ inputs.require-github }}
+              HEAVYFLOW_CHECKS: ${{ inputs.checks }}
+              PR_BRANCH: ${{ github.head_ref }}
+              PR_TITLE: ${{ github.event.pull_request.title }}
+              PR_BODY: ${{ github.event.pull_request.body }}
+              PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Pull request text reaches the script only through the environment,
+          # never by being written into the command.
+          run: |
+              $checkArguments = @{ Root = $env:GITHUB_WORKSPACE }
+              if ($env:HEAVYFLOW_REQUIRE_GITHUB -eq 'true') { $checkArguments['RequireGitHub'] = $true }
+              if ($env:HEAVYFLOW_CHECKS) { $checkArguments['Check'] = $env:HEAVYFLOW_CHECKS }
+              if ($env:PR_BRANCH) {
+                  $checkArguments['Branch'] = $env:PR_BRANCH
+                  $checkArguments['PullRequestTitle'] = $env:PR_TITLE
+                  $checkArguments['PullRequestBody'] = $env:PR_BODY
+              }
+              if ($env:PR_NUMBER) {
+                  $closing = gh pr view $env:PR_NUMBER --json closingIssuesReferences --jq '.closingIssuesReferences[].number'
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  $checkArguments['ClosingIssues'] = (@($closing) -join ',')
+              }
+              & (Join-Path $env:GITHUB_ACTION_PATH 'checks/Invoke-RepoChecks.ps1') @checkArguments
+              exit $LASTEXITCODE

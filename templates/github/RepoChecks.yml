@@ -1,0 +1,34 @@
+name: Repository checks
+
+# Runs the heavyflow checks, and this project's own checks, on every pull
+# request. <heavyflow-repository> is the plugin's public GitHub repository,
+# as owner/name, and <heavyflow-tag> the release this project uses; raise the
+# tag to take a newer version of the checks.
+
+on:
+    pull_request:
+        types: [opened, synchronize, reopened, edited, ready_for_review]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+    issues: read
+    pull-requests: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    checks:
+        name: Repository checks
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+
+            - name: Run the checks
+              uses: <heavyflow-repository>@<heavyflow-tag>
