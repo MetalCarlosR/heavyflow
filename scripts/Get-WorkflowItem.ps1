@@ -8,6 +8,7 @@ Reads the project's trackers and, in a few GitHub CLI calls, its issues, open
 pull requests, and GitHub Project, and prints one JSON object:
 
   repository   owner/name
+  baseBranch   the branch tasks start from and merge into
   viewer       the signed-in GitHub user
   project      the identifiers a status change needs: projectId,
                statusFieldId, and the option id of each status
@@ -96,6 +97,7 @@ try
 
     Write-Output (ConvertTo-JsonText ([pscustomobject]@{
                 repository = "$($config.repository.owner)/$($config.repository.name)"
+                baseBranch = [string]$config.repository.baseBranch
                 viewer = $state.viewer
                 project = (Get-StatusEditTarget -Config $config -State $state)
                 summary = [pscustomobject]$summary
