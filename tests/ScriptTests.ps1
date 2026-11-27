@@ -21,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path (Join-Path $repositoryRoot 'scripts') 'Common.ps1')
 . (Join-Path (Join-Path $repositoryRoot 'scripts') 'SetupCommon.ps1')
+. (Join-Path (Join-Path $repositoryRoot 'scripts') 'SetupStatus.ps1')
 
 $dataRoot = Join-Path $PSScriptRoot 'Data'
 $projectRoot = Join-Path $dataRoot 'Project'
@@ -872,6 +873,128 @@ Test-Case 'Tracker text: a table is not converted until all its items have issue
     Assert-Equal ($statusTrackerText.Replace("`r", '')) $result.Text 'text'
     Assert-Contains $result.Warnings 'A2 has no issue yet' 'first table'
     Assert-Contains $result.Warnings 'B1 has no issue yet' 'second table'
+}
+
+# ---------------------------------------------------------------------------
+# Setup: the survey of an existing repository, and the state of each phase
+# ---------------------------------------------------------------------------
+
+Test-Case 'Survey: files are counted by folder, kind, and size' {
+    $files = @(
+        @{ Path = 'README.md'; Bytes = 400 }, @{ Path = 'docs/Guide.md'; Bytes = 1200 }, @{ Path = 'docs/Notes.rst'; Bytes = 800 },
+        @{ Path = 'src/Main.cs'; Bytes = 4000 }, @{ Path = 'src/Util/Text.cs'; Bytes = 2000 }, @{ Path = 'src/App.csproj'; Bytes = 600 },
+        @{ Path = 'assets/Logo.png'; Bytes = 90000 }, @{ Path = '.github/workflows/build.yml'; Bytes = 300 }, @{ Path = 'Makefile'; Bytes = 100 }
+    ) | ForEach-Object { [pscustomobject]$_ }
+    $survey = Get-RepositorySurvey -Files $files
+    Assert-Equal 9 $survey.files 'files'
+    Assert-Equal 3 $survey.documentation.files 'documentation files'
+    Assert-Equal 600 $survey.documentation.estimatedTokens 'documentation tokens'
+    Assert-Equal 'docs/Guide.md' $survey.documentation.listed[0].path 'the largest document comes first'
+    Assert-Equal 5 $survey.code.files 'code files: everything that is neither a document nor binary'
+    Assert-Equal 1750 $survey.code.estimatedTokens 'code tokens'
+    Assert-Equal 1 $survey.otherFiles 'binary files'
+    Assert-Equal '.github/workflows/build.yml,Makefile,src/App.csproj' ($survey.manifests -join ',') 'build and workflow files'
+    Assert-Equal 'assets' $survey.folders[0].folder 'the largest folder comes first'
+    $source = @($survey.folders | Where-Object { $_.folder -eq 'src' })[0]
+    Assert-Equal 3 $source.files 'files under src, at any depth'
+    Assert-Equal 2 (@($survey.folders | Where-Object { $_.folder -eq '(root)' })[0].files) 'files at the root'
+}
+
+Test-Case 'Survey: an empty repository' {
+    $survey = Get-RepositorySurvey -Files @()
+    Assert-Equal 0 $survey.files 'files'
+    Assert-Equal 0 $survey.code.estimatedTokens 'code tokens'
+    Assert-Equal 0 @($survey.folders).Count 'folders'
+}
+
+function Get-PhaseStatus
+{
+    # The status report of a project folder, as the script builds it.
+    param([string] $Folder)
+
+    $config = Read-HeavyflowConfig -Root $Folder
+    $problems = @()
+    $items = @()
+    if ($null -ne $config)
+    {
+        $problems = @(Test-HeavyflowConfig -Config $config -Root $Folder)
+        $items = @(Get-ProjectTrackerItem -Config $config -Root $Folder)
+    }
+    return (Get-SetupStatusReport -Config $config -ConfigProblems $problems -Root $Folder -TrackerItems $items)
+}
+
+Test-Case 'Status: a repository without heavyflow has nothing started' {
+    $folder = Join-Path $temporaryRoot ([guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    Write-Utf8File -Path (Join-Path $folder 'README.md') -Text "# Something`n"
+    $status = Get-PhaseStatus $folder
+    Assert-True (-not $status.hasConfig) 'no config'
+    Assert-Equal 0 $status.nextPhase 'next phase'
+    Assert-Equal 10 @($status.phases).Count 'phases'
+    Assert-Equal 'notStarted' (@($status.phases | ForEach-Object { $_.state } | Select-Object -Unique) -join ',') 'every state'
+    Assert-Contains @($status.phases[0].missing) 'the config: .claude/heavyflow.json does not exist' 'phase 0'
+    Assert-Contains @($status.phases[1].notes) 'README.md exists and may hold what the charter needs' 'the README is pointed out'
+}
+
+Test-Case 'Status: what exists is found, what is missing is named' {
+    $folder = New-StatusTrackerProject
+    Write-Utf8File -Path (Join-Path $folder 'AGENTS.md') -Text "# Charter`n`n<!-- heavyflow: guidance -->`n"
+    Write-Utf8File -Path (Join-Path $folder 'CLAUDE.md') -Text "Notes only.`n"
+    $documentation = Join-Path $folder 'Documentation'
+    Write-Utf8File -Path (Join-Path $documentation 'README.md') -Text "# Index`n"
+    Write-Utf8File -Path (Join-Path $documentation 'Design.md') -Text "# Design`n`n**Status:** Agreed on 2030-01-01`n"
+    Write-Utf8File -Path (Join-Path $documentation 'Plan.md') -Text "# Plan`n`n**Status:** Proposed`n"
+    $status = Get-PhaseStatus $folder
+    $byNumber = @{}
+    foreach ($phase in $status.phases)
+    {
+        $byNumber[$phase.number] = $phase
+    }
+    Assert-Equal 'unconfirmed' $byNumber[0].state 'phase 0: the config is there, not confirmed'
+    Assert-Equal 'incomplete' $byNumber[1].state 'phase 1'
+    Assert-Contains @($byNumber[1].found) 'the charter: AGENTS.md' 'the charter is found'
+    Assert-Contains @($byNumber[1].missing) 'template guidance is left in AGENTS.md' 'template guidance'
+    Assert-Contains @($byNumber[1].missing) 'does not include the charter with the line @AGENTS.md' 'CLAUDE.md'
+    Assert-Contains @($byNumber[2].found) 'read-first document: Documentation/README.md' 'the index is found'
+    Assert-Contains @($byNumber[2].missing) 'read-first document: Documentation/Conventions.md does not exist' 'the conventions are missing'
+    Assert-Contains @($byNumber[2].notes) 'no validation commands are recorded' 'validation commands'
+    Assert-Equal 'unconfirmed' $byNumber[3].state 'phase 3'
+    Assert-Contains @($byNumber[3].found) '1 document(s) whose status is Agreed' 'agreed documents'
+    Assert-Contains @($byNumber[3].notes) 'still proposed: Documentation/Plan.md' 'proposed documents'
+    Assert-Equal 'notStarted' $byNumber[4].state 'phase 4'
+    Assert-Equal 'incomplete' $byNumber[5].state 'phase 5'
+    Assert-Contains @($byNumber[5].found) '3 tracker item(s)' 'items'
+    Assert-Contains @($byNumber[5].missing) 'tracker.milestones in the config is empty' 'milestones'
+    Assert-Contains @($byNumber[5].notes) '1 item(s) need a decision: B1' 'items that need a decision'
+    Assert-Contains @($byNumber[7].found) 'the Project number in the config: 1' 'Project number'
+    Assert-Contains @($byNumber[7].missing) '3 tracker item(s) have no issue link' 'issue links'
+    Assert-Equal 0 $status.nextPhase 'next phase'
+}
+
+Test-Case 'Status: a confirmed phase is done, unless something of it is missing' {
+    $folder = New-TestProject '{ "version": 1, "setup": { "completedPhases": [0, 1, 4, 9] } }'
+    Write-Utf8File -Path (Join-Path $folder 'AGENTS.md') -Text "# Charter`n"
+    $status = Get-PhaseStatus $folder
+    Assert-Equal 'done' $status.phases[0].state 'phase 0'
+    Assert-Equal 'incomplete' $status.phases[1].state 'phase 1, confirmed but without CLAUDE.md'
+    Assert-True $status.phases[1].confirmed 'phase 1 is recorded as confirmed'
+    Assert-Equal 'done' $status.phases[4].state 'phase 4, which a script cannot look into'
+    Assert-Equal 'done' $status.phases[9].state 'phase 9'
+    Assert-Equal 1 $status.nextPhase 'the first phase that is not done'
+    Assert-Equal '0,1,4,9' ($status.confirmedPhases -join ',') 'confirmed phases'
+}
+
+Test-Case 'Status: the script reports a project and its repository' {
+    $folder = New-StatusTrackerProject
+    $result = Invoke-Script 'Get-SetupStatus.ps1' @('-Root', $folder)
+    Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+    $report = ($result.Output -join "`n") | ConvertFrom-Json
+    Assert-True (-not $report.repository.isRepository) 'the folder is not a repository'
+    Assert-Equal 2 $report.survey.files 'the config and the tracker'
+    Assert-Equal 1 $report.survey.documentation.files 'documents'
+    Assert-Equal 10 @($report.setup.phases).Count 'phases'
+    $short = Invoke-Script 'Get-SetupStatus.ps1' @('-Root', $folder, '-NoSurvey')
+    Assert-True ($null -eq (($short.Output -join "`n") | ConvertFrom-Json).survey) 'no survey when it is left out'
 }
 
 # ---------------------------------------------------------------------------

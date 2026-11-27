@@ -583,24 +583,30 @@ function ConvertTo-CommandLineArgument
     return $result.ToString()
 }
 
-function Invoke-GhText
+function Invoke-ToolText
 {
-    # Runs gh and returns its standard output as text. Throws, with gh's own
-    # message, when gh is missing or fails.
+    # Runs a command-line tool, gh or git, and returns its standard output as
+    # text. Throws, with the tool's own message, when it is missing or fails.
     param(
+        [Parameter(Mandatory = $true)] [string] $Name,
         [Parameter(Mandatory = $true)] [string[]] $Arguments,
-        [string] $Location = ''
+        [string] $Location = '',
+        [string] $MissingMessage = ''
     )
 
-    $command = Get-Command -Name 'gh' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $command = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -eq $command)
     {
-        throw 'The GitHub CLI (gh) is not installed or is not on PATH.'
+        if (-not $MissingMessage)
+        {
+            $MissingMessage = "$Name is not installed or is not on PATH."
+        }
+        throw $MissingMessage
     }
 
-    # gh is started as a process of its own, not through the PowerShell
+    # The tool is started as a process of its own, not through the PowerShell
     # pipeline: its output is read as UTF-8 whatever the console's code page
-    # is, its notices on standard error stay out of the JSON, and Windows
+    # is, its notices on standard error stay out of the output, and Windows
     # PowerShell 5.1 neither rewrites the arguments nor turns standard error
     # into error records.
     $encoding = New-Object System.Text.UTF8Encoding($false)
@@ -626,7 +632,7 @@ function Invoke-GhText
     $process = [System.Diagnostics.Process]::Start($start)
     try
     {
-        # Nothing is typed into gh; closing its input keeps it from waiting.
+        # Nothing is typed into the tool; closing its input keeps it from waiting.
         $process.StandardInput.Close()
         $errorTask = $process.StandardError.ReadToEndAsync()
         $output = $process.StandardOutput.ReadToEnd()
@@ -640,9 +646,21 @@ function Invoke-GhText
     }
     if ($exitCode -ne 0)
     {
-        throw "gh $($Arguments -join ' ') failed: $errorText"
+        throw "$Name $($Arguments -join ' ') failed: $errorText"
     }
     return $output.Replace("`r`n", "`n").TrimEnd("`n")
+}
+
+function Invoke-GhText
+{
+    # Runs gh and returns its standard output as text. Throws, with gh's own
+    # message, when gh is missing or fails.
+    param(
+        [Parameter(Mandatory = $true)] [string[]] $Arguments,
+        [string] $Location = ''
+    )
+
+    return (Invoke-ToolText -Name 'gh' -Arguments $Arguments -Location $Location -MissingMessage 'The GitHub CLI (gh) is not installed or is not on PATH.')
 }
 
 function Invoke-GhJson
