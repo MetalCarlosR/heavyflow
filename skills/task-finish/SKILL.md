@@ -58,8 +58,15 @@ run, say so and stop: do not replace it with commands of your own.
 
 1. Look at `git diff origin/<baseBranch>...HEAD` and update the
    current-state guides that describe what changed: behaviour, build steps,
-   interfaces, or usage.
-2. Do not change an agreed decision document unless the developer approved
+   interfaces, or usage. The place is the document of the component that
+   changed, under the documentation folder (`documents.root` in the
+   config), or the one the brief names. If the component has no document
+   yet, create it where the project's conventions say and add it to the
+   documentation index.
+2. Write what is true after the change: what exists, how it is used, its
+   requirements and limits. Do not add a log of what was changed; the pull
+   request and the Git history are that record.
+3. Do not change an agreed decision document unless the developer approved
    the change in this task; if they did, say so in the pull request body.
 
 ## 4. Checks and review

@@ -39,6 +39,10 @@ First version.
   `Sync-TrackerIssues.ps1 -AdoptFile` turns existing issues into tracker
   items instead of creating new ones. `/heavyflow:project-bootstrap status`
   and `Get-SetupStatus.ps1` report what a setup has and what it lacks.
+- Documentation of finished work: the orchestrator's brief names the
+  document in which a sub-session describes what it built, and
+  `task-finish` and the reviewer check that it says what is true after the
+  change, not what was changed.
 
 Not yet verified against GitHub itself: creating issues and a Project,
 setting item dates, the merge, the merge gate with real checks, the Project

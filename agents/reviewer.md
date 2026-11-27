@@ -70,7 +70,9 @@ documents, and the project's config says which ones to read.
 **Documentation and tracking**
 
 - Current-state guides updated when behaviour, build steps, interfaces, or
-  usage changed.
+  usage changed: in the document of the component that changed, describing
+  what is true now. A new component without a document, or a guide turned
+  into a log of changes, is a finding.
 - Agreed decision documents changed without the pull request saying the
   developer approved the change. A document is agreed when its status line
   says so; "Proposed" sections are not agreed.

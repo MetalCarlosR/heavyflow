@@ -94,6 +94,12 @@ Shared places: keep edits to status paragraphs and to lists that other
   branches also edit as small as possible
 Agreed decisions to follow: <links>
 Not agreed: <proposals it must not implement without confirmation>
+Documentation: describe what this task builds in <the current-state
+  document of the component it changes, by its path under the documentation
+  folder>: what now exists, how it is used, its requirements and limits. If
+  that component has no document yet, create it where the conventions say
+  and add it to the index. Write the state after the change, not a log of
+  what was changed
 Validation: <the project's validation commands>, <task-specific checks>
 Start with: /heavyflow:task-start <ID>; commit subjects start with the
   tracker ID
@@ -114,6 +120,13 @@ Why the brief says these things:
   test sources. Small edits there keep the conflicts easy to resolve.
 - **The pull request's checks.** A session cannot keep watching them. The
   orchestrator confirms them before it asks to merge.
+- **Documentation.** The session that builds something knows it best, and
+  the next session starts from the documents, not from this one's memory.
+  `/heavyflow:task-finish` and the reviewer check that the guides were
+  updated, but only the brief can name the document. Find it in the
+  orchestrator guide's document map or the documentation index before
+  writing the brief. The pull request and the Git history already record
+  what changed; the document says what is true now.
 
 A brief for two items says which case applies: independent items each get
 their own branch from the base branch, without waiting for each other; when

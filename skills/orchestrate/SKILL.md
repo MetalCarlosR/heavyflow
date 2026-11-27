@@ -107,9 +107,10 @@ Read it (`gh pr view <number> --comments`), read the change
 
 - the change matches the brief and stays within its scope;
 - the project's validation commands passed;
-- the issue and pull request are linked, current-state guides are updated,
-  and no agreed decision document was changed without the developer's
-  approval;
+- the issue and pull request are linked, and no agreed decision document
+  was changed without the developer's approval;
+- the document the brief named describes what was built, as the state after
+  the change and not as a log of changes;
 - the sub-session's report separates what it verified from what it did not.
 
 Sub-sessions do not wait for the pull request's checks: a session cannot
