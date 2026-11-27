@@ -319,6 +319,53 @@ try
         Assert-Equal 0 $sync.ExitCode "sync exit code ($($sync.Output))"
         Assert-Contains @($sync.Output) '0 issue(s) created, 0 linked, 4 added to Project 1' 'sync totals'
     }
+
+    # What the bootstrap does with an issue that existed before the tracker.
+    Test-Case 'Sync: an existing issue is adopted instead of a new one being created' {
+        $body = New-TextFile "The greeting says good morning at night.`n`nSeen by a user."
+        $created = Invoke-Tool 'gh' @('issue', 'create', '--title', 'Greeting is wrong at night', '--body-file', $body)
+        Assert-Contains @($created.Output) '/issues/6' 'the existing issue'
+        $trackerPath = Join-Path (Join-Path $project 'Documentation') 'ImplementationTracker.md'
+        $text = [System.IO.File]::ReadAllText($trackerPath)
+        $marker = "`n`n## Languages"
+        $newRow = "`n| A4 | Fix the greeting at night | M1 | | A2 | [Greetings](Greetings.md) |"
+        [System.IO.File]::WriteAllText($trackerPath, $text.Replace($marker, $newRow + $marker), $utf8)
+        $adoptFile = New-TextFile '[ { "id": "A4", "issue": 6 } ]'
+
+        $dryRun = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-AdoptFile', $adoptFile, '-DryRun')
+        Assert-Equal 0 $dryRun.ExitCode "dry run exit code ($($dryRun.Output))"
+        Assert-Contains @($dryRun.Output) "Would adopt issue #6 'Greeting is wrong at night' as 'A4: Fix the greeting at night' [M1, Greetings, Todo; depends on A2]" 'dry run line'
+        Assert-Contains @($dryRun.Output) 'Would add issue #6 (A4) to Project 1' 'Project line'
+        Assert-Contains @($dryRun.Output) '1 existing issue(s) to adopt.' 'adoption total'
+        Assert-Contains @($dryRun.Output) '0 issue(s) to create' 'nothing is created'
+        Assert-Equal 'Greeting is wrong at night' (@((Get-State).issues | Where-Object { $_.number -eq 6 })[0].title) 'the dry run changed nothing'
+
+        $run = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-AdoptFile', $adoptFile)
+        Assert-Equal 0 $run.ExitCode "exit code ($($run.Output))"
+        Assert-Contains @($run.Output) "Adopted #6 'Greeting is wrong at night' as A4: Fix the greeting at night" 'adopted line'
+        $state = Get-State
+        Assert-Equal 5 @($state.issues).Count 'no issue was created'
+        $issue = @($state.issues | Where-Object { $_.number -eq 6 })[0]
+        Assert-Equal 'A4: Fix the greeting at night' $issue.title 'title'
+        Assert-Equal 'M1' $issue.milestone.title 'milestone'
+        $lines = @(([string]$issue.body) -split "`n")
+        Assert-Equal 'Tracker ID: A4' $lines[0] 'the tracker lines come first'
+        Assert-Contains @($issue.body) 'Depends on: #2' 'dependencies'
+        Assert-Contains @($issue.body) "---`n`nThe greeting says good morning at night.`n`nSeen by a user." 'the original text is kept'
+        $item = @($state.items | Where-Object { $_.content.number -eq 6 })[0]
+        Assert-Equal 'A4' $item.'tracker ID' 'Tracker ID field'
+        Assert-Contains @([System.IO.File]::ReadAllText($trackerPath)) '| A4 | Fix the greeting at night | M1 | [#6](https://github.com/example-owner/scratch-project/issues/6) | A2 |' 'tracker row'
+
+        $again = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-AdoptFile', $adoptFile, '-DryRun')
+        Assert-Contains @($again.Output) '0 issue(s) to create, 0 to link, 0 to add' 'a second run finds nothing to do'
+        Assert-True ($again.Output -notmatch 'adopt') 'and adopts nothing again'
+        $roadmap = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-RequireGitHub', '-Check', 'RoadmapLinks,TrackerIntegrity')
+        Assert-Equal 0 $roadmap.ExitCode "roadmap check ($($roadmap.Output))"
+
+        $wrong = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-AdoptFile', (New-TextFile '[ { "id": "Z9", "issue": 6 } ]'), '-DryRun')
+        Assert-Equal 1 $wrong.ExitCode 'an ID that is not in the tracker is refused'
+        Assert-Contains @($wrong.Output) "the adopt file: 'Z9' is not a tracker item" 'the reason'
+    }
 }
 finally
 {

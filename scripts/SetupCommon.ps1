@@ -146,8 +146,10 @@ function ConvertTo-StatusKey
 function Get-TrackerSyncPlan
 {
     # What each tracker item needs so that it has an issue on the Project:
-    #   action        create (no issue yet), link (an issue exists but the
-    #                 tracker row has no link to it), or none
+    #   action        create (no issue yet), adopt (an issue that existed
+    #                 before the tracker becomes the item's issue), link (an
+    #                 issue exists but the tracker row has no link to it), or
+    #                 none
     #   addToProject       the issue is not on the Project yet
     #   statusKey          the status a new Project item gets
     #   writeDependencies  the issue's "Depends on:" line is still to be
@@ -155,22 +157,31 @@ function Get-TrackerSyncPlan
     #                      stopped before writing it
     #   close              the tracker's Status column says Done and the
     #                      issue is not closed yet
+    # -Adoptions maps a tracker ID to the number of an existing issue that
+    # is to become that item's issue. The issue keeps its number, its text,
+    # and its history; it gets the item's title, milestone, and tracker lines.
     param(
         [Parameter(Mandatory = $true)] $Config,
         [object[]] $TrackerItems = @(),
-        [Parameter(Mandatory = $true)] $State
+        [Parameter(Mandatory = $true)] $State,
+        [hashtable] $Adoptions = @{}
     )
 
     $titlePattern = '^(' + [string]$Config.tracker.idPattern + '): '
     $repository = "$($Config.repository.owner)/$($Config.repository.name)"
     $issueById = @{}
+    $issueByNumber = @{}
+    $ownerOfIssue = @{}
     foreach ($issue in @($State.issues))
     {
+        $issueByNumber[[int]$issue.number] = $issue
         if ([string]$issue.title -cmatch $titlePattern)
         {
             $issueById[$Matches[1]] = $issue
+            $ownerOfIssue[[int]$issue.number] = $Matches[1]
         }
     }
+    $adoptedBy = @{}
     $onProject = @{}
     foreach ($projectItem in @($State.items))
     {
@@ -222,7 +233,52 @@ function Get-TrackerSyncPlan
         $addToProject = $false
         $isOpen = $true
         $pendingDependencies = $false
-        if ($null -eq $issue)
+        $adoptedTitle = ''
+        $adoptedBody = ''
+        $adoptNumber = 0
+        if ($Adoptions.ContainsKey($item.Id))
+        {
+            $adoptNumber = [int]$Adoptions[$item.Id]
+        }
+        if (($adoptNumber -gt 0) -and ($null -ne $issue) -and ([int]$issue.number -ne $adoptNumber))
+        {
+            $problems += "is to adopt #$adoptNumber, but issue #$($issue.number) is already titled '$($item.Id): ...'"
+        }
+        if (($adoptNumber -gt 0) -and ($null -eq $issue))
+        {
+            # An existing issue becomes this item's issue.
+            if (-not $issueByNumber.ContainsKey($adoptNumber))
+            {
+                $problems += "is to adopt #$adoptNumber, which is not an issue of this repository"
+                $action = 'create'
+                $addToProject = $true
+            }
+            elseif ($ownerOfIssue.ContainsKey($adoptNumber))
+            {
+                $problems += "is to adopt #$adoptNumber, which is already the issue of $($ownerOfIssue[$adoptNumber])"
+            }
+            elseif ($adoptedBy.ContainsKey($adoptNumber))
+            {
+                $problems += "is to adopt #$adoptNumber, which $($adoptedBy[$adoptNumber]) adopts too"
+            }
+            else
+            {
+                $adopted = $issueByNumber[$adoptNumber]
+                $adoptedBy[$adoptNumber] = $item.Id
+                $action = 'adopt'
+                $number = $adoptNumber
+                $url = [string](Get-PropertyValue $adopted 'url' '')
+                $adoptedTitle = [string]$adopted.title
+                $adoptedBody = [string](Get-PropertyValue $adopted 'body' '')
+                $isOpen = ([string](Get-PropertyValue $adopted 'state' 'OPEN') -ne 'CLOSED')
+                if (-not $isOpen)
+                {
+                    $statusKey = 'done'
+                }
+                $addToProject = (-not $onProject.ContainsKey($number))
+            }
+        }
+        elseif ($null -eq $issue)
         {
             $action = 'create'
             $addToProject = $true
@@ -260,7 +316,9 @@ function Get-TrackerSyncPlan
             issueUrl = $url
             addToProject = $addToProject
             statusKey = $statusKey
-            writeDependencies = (($action -eq 'create') -or $pendingDependencies)
+            writeDependencies = (($action -eq 'create') -or ($action -eq 'adopt') -or $pendingDependencies)
+            adoptedTitle = $adoptedTitle
+            adoptedBody = $adoptedBody
             close = (($null -ne $item.Status) -and ($statusKey -eq 'done') -and $isOpen)
             dependsOn = @($item.DependsOn)
             reference = [string]$item.Reference

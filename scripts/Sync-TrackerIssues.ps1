@@ -19,6 +19,20 @@ For each row of the project's trackers:
 Rows that already link an issue on the Project are left alone, so the script
 does the first conversion and, run again later, picks up rows added since.
 
+An issue that existed before the tracker can become an item's issue instead
+of a new one being created. Name those in a JSON file:
+
+    -AdoptFile <file>
+
+    [
+      { "id": "A3", "issue": 12 },
+      { "id": "B1", "issue": 27 }
+    ]
+
+The adopted issue keeps its number, its comments, and its text. It gets the
+item's title, "<ID>: <item>", and its milestone, and the tracker lines are
+put above its text.
+
   -DryRun   print what would be done and change nothing
 
 THIS SCRIPT WRITES TO GITHUB AND TO THE TRACKER DOCUMENTS. Run it with -DryRun
@@ -34,6 +48,7 @@ Runs on Windows PowerShell 5.1 and PowerShell 7. Keep this file ASCII-only.
 #>
 [CmdletBinding()]
 param(
+    [string] $AdoptFile = '',
     [switch] $DryRun,
     [string] $Root = ''
 )
@@ -94,10 +109,55 @@ try
         exit 1
     }
 
-    $state = Get-GitHubState -Config $config -Location $Root
-    $plan = @(Get-TrackerSyncPlan -Config $config -TrackerItems $trackerItems -State $state)
-
+    # The existing issues to adopt, by tracker ID.
+    $adoptions = @{}
     $planProblems = @()
+    if ($AdoptFile)
+    {
+        if (-not (Test-Path -LiteralPath $AdoptFile -PathType Leaf))
+        {
+            Write-Output "heavyflow: the adopt file '$AdoptFile' does not exist."
+            exit 1
+        }
+        try
+        {
+            # Windows PowerShell 5.1 passes a JSON array on as one object, so
+            # it is stored first and only then made a list.
+            $parsed = [System.IO.File]::ReadAllText($AdoptFile) | ConvertFrom-Json
+            $requests = @($parsed)
+        }
+        catch
+        {
+            Write-Output "heavyflow: the adopt file is not valid JSON: $($_.Exception.Message)"
+            exit 1
+        }
+        $knownIds = @($trackerItems | ForEach-Object { $_.Id })
+        foreach ($request in $requests)
+        {
+            $id = [string](Get-PropertyValue $request 'id' '')
+            $number = 0
+            if ((-not $id) -or (-not [int]::TryParse([string](Get-PropertyValue $request 'issue' ''), [ref]$number)) -or ($number -le 0))
+            {
+                $planProblems += 'the adopt file: every entry needs an id and an issue number'
+            }
+            elseif ($knownIds -cnotcontains $id)
+            {
+                $planProblems += "the adopt file: '$id' is not a tracker item"
+            }
+            elseif ($adoptions.ContainsKey($id))
+            {
+                $planProblems += "the adopt file: '$id' is listed twice"
+            }
+            else
+            {
+                $adoptions[$id] = $number
+            }
+        }
+    }
+
+    $state = Get-GitHubState -Config $config -Location $Root
+    $plan = @(Get-TrackerSyncPlan -Config $config -TrackerItems $trackerItems -State $state -Adoptions $adoptions)
+
     foreach ($entry in $plan)
     {
         foreach ($problem in @($entry.problems))
@@ -116,6 +176,7 @@ try
     }
 
     $toCreate = @($plan | Where-Object { $_.action -eq 'create' })
+    $toAdopt = @($plan | Where-Object { $_.action -eq 'adopt' })
     $toLink = @($plan | Where-Object { $_.action -eq 'link' })
     $toAdd = @($plan | Where-Object { $_.addToProject })
     $unchanged = @($plan | Where-Object { ($_.action -eq 'none') -and (-not $_.addToProject) })
@@ -140,6 +201,11 @@ try
                 Write-Output ("Would create issue '{0}: {1}' [{2}, {3}, {4}; depends on {5}]{6}" -f
                     $entry.id, $entry.title, $entry.milestone, $entry.system, $statusName, $depends, $closing)
             }
+            elseif ($entry.action -eq 'adopt')
+            {
+                Write-Output ("Would adopt issue #{0} '{1}' as '{2}: {3}' [{4}, {5}, {6}; depends on {7}]" -f
+                    $entry.issueNumber, $entry.adoptedTitle, $entry.id, $entry.title, $entry.milestone, $entry.system, $statusName, $depends)
+            }
             elseif ($entry.action -eq 'link')
             {
                 Write-Output "Would link $($entry.id) to its existing issue #$($entry.issueNumber) in the tracker"
@@ -152,6 +218,10 @@ try
             {
                 Write-Output "Would close issue #$($entry.issueNumber) ($($entry.id)), which the tracker marks as done"
             }
+        }
+        if ($toAdopt.Count -gt 0)
+        {
+            Write-Output "$($toAdopt.Count) existing issue(s) to adopt."
         }
         Write-Output "$($toCreate.Count) issue(s) to create, $($toLink.Count) to link, $($toAdd.Count) to add to Project $projectNumber, $($unchanged.Count) item(s) already in place."
         Write-Output 'Dry run: nothing was changed.'
@@ -215,7 +285,9 @@ try
     }
 
     # 2. Dependencies of the new issues, and of issues an earlier run that
-    #    stopped part-way left without them.
+    #    stopped part-way left without them. An adopted issue gets its title,
+    #    milestone, and tracker lines in the same single edit, so a run that
+    #    stops never leaves it half adopted.
     foreach ($entry in @($plan | Where-Object { $_.writeDependencies }))
     {
         $dependsText = 'none'
@@ -223,8 +295,26 @@ try
         {
             $dependsText = (@($entry.dependsOn | ForEach-Object { '#' + $links[$_].number })) -join ', '
         }
-        $bodyFile = New-TemporaryTextFile (Get-IssueBody -Config $config -PlanItem $entry -DependsOnText $dependsText)
-        [void](Invoke-GhText -Arguments @('issue', 'edit', [string]$links[$entry.id].number, '--repo', $repository, '--body-file', $bodyFile))
+        $body = Get-IssueBody -Config $config -PlanItem $entry -DependsOnText $dependsText
+        $arguments = @('issue', 'edit', [string]$links[$entry.id].number, '--repo', $repository)
+        if ($entry.action -eq 'adopt')
+        {
+            if ($entry.adoptedBody.Trim())
+            {
+                $body = $body + "`n`n---`n`n" + $entry.adoptedBody.Replace("`r`n", "`n").Trim()
+            }
+            $arguments += @('--title', "$($entry.id): $($entry.title)")
+            if ($entry.milestone)
+            {
+                $arguments += @('--milestone', $entry.milestone)
+            }
+        }
+        $arguments += @('--body-file', (New-TemporaryTextFile $body))
+        [void](Invoke-GhText -Arguments $arguments)
+        if ($entry.action -eq 'adopt')
+        {
+            Write-Output "Adopted #$($links[$entry.id].number) '$($entry.adoptedTitle)' as $($entry.id): $($entry.title)"
+        }
     }
 
     # 3. Project items and their fields.
@@ -284,6 +374,10 @@ try
         }
     }
 
+    if ($toAdopt.Count -gt 0)
+    {
+        Write-Output "$($toAdopt.Count) existing issue(s) adopted."
+    }
     Write-Output "$($toCreate.Count) issue(s) created, $($toLink.Count) linked, $($toAdd.Count) added to Project $projectNumber, $($unchanged.Count) item(s) were already in place."
     exit 0
 }

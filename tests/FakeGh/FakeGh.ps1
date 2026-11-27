@@ -342,6 +342,10 @@ switch ("$group $command".Trim())
         {
             Set-Value $issue 'milestone' ([pscustomobject]@{ title = (Get-Option '--milestone') })
         }
+        if ($options.ContainsKey('--title'))
+        {
+            Set-Value $issue 'title' (Get-Option '--title')
+        }
         Save-State
         Write-Output $issue.url
         exit 0

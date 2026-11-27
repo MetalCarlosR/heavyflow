@@ -815,6 +815,59 @@ Test-Case 'Sync: a run that stopped part-way is picked up' {
     Assert-True $first.close 'still to close'
 }
 
+$adoptState = @'
+{
+  "issues": [
+    { "number": 7, "title": "Second thing is broken", "state": "OPEN", "body": "Seen on Monday.", "url": "https://github.com/example-owner/example-project/issues/7" },
+    { "number": 8, "title": "Old request", "state": "CLOSED", "body": "", "url": "https://github.com/example-owner/example-project/issues/8" },
+    { "number": 9, "title": "A1: First item", "state": "OPEN", "body": "Tracker ID: A1\nDepends on: none", "url": "https://github.com/example-owner/example-project/issues/9" }
+  ],
+  "pullRequests": [], "project": { "id": "PVT_example", "number": 1 }, "fields": [], "viewer": "dev-one",
+  "items": [ { "id": "PVTI_7", "content": { "type": "Issue", "number": 7, "repository": "example-owner/example-project" } } ]
+}
+'@ | ConvertFrom-Json
+
+function Get-AdoptPlan
+{
+    param([hashtable] $Adoptions)
+
+    $folder = New-StatusTrackerProject
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    return @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $adoptState -Adoptions $Adoptions)
+}
+
+Test-Case 'Sync: an existing issue is adopted by the item that names it' {
+    $plan = Get-AdoptPlan @{ A2 = 7; B1 = 8 }
+    Assert-Equal 'link,adopt,adopt' (@($plan | ForEach-Object { $_.action }) -join ',') 'actions'
+    Assert-Equal 0 @($plan | ForEach-Object { $_.problems }).Count 'problems'
+    $second = $plan[1]
+    Assert-Equal 7 $second.issueNumber 'issue number'
+    Assert-Equal 'Second thing is broken' $second.adoptedTitle 'the title it had'
+    Assert-Equal 'Seen on Monday.' $second.adoptedBody 'the text it had'
+    Assert-True $second.writeDependencies 'its tracker lines are to be written'
+    Assert-True (-not $second.addToProject) 'it is on the Project already'
+    Assert-Equal 'todo' $second.statusKey 'status'
+    $third = $plan[2]
+    Assert-True $third.addToProject 'a closed one is still added to the Project'
+    Assert-Equal 'done' $third.statusKey 'a closed issue is done'
+    Assert-True (-not $third.close) 'and needs no closing'
+}
+
+Test-Case 'Sync: an adoption that cannot be carried out is a problem' {
+    $missing = @((Get-AdoptPlan @{ A2 = 99 }) | ForEach-Object { $_.problems })
+    Assert-Contains $missing 'is to adopt #99, which is not an issue of this repository' 'an issue that does not exist'
+    $taken = @((Get-AdoptPlan @{ A2 = 9 }) | ForEach-Object { $_.problems })
+    Assert-Contains $taken 'is to adopt #9, which is already the issue of A1' "another item's issue"
+    $twice = @((Get-AdoptPlan @{ A2 = 7; B1 = 7 }) | ForEach-Object { $_.problems })
+    Assert-Contains $twice 'is to adopt #7, which A2 adopts too' 'one issue for two items'
+    $other = @((Get-AdoptPlan @{ A1 = 7 }) | ForEach-Object { $_.problems })
+    Assert-Contains $other "is to adopt #7, but issue #9 is already titled 'A1: ...'" 'an item that has its issue'
+    $same = Get-AdoptPlan @{ A1 = 9 }
+    Assert-Equal 'link' $same[0].action 'an item that names its own issue is left as it is'
+    Assert-Equal 0 @($same | ForEach-Object { $_.problems }).Count 'without a problem'
+}
+
 Test-Case 'Sync: the issue body' {
     $folder = New-StatusTrackerProject
     $config = Read-HeavyflowConfig -Root $folder
