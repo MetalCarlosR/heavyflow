@@ -530,17 +530,48 @@ function Get-ProjectTrackerItem
 # GitHub CLI
 # ---------------------------------------------------------------------------
 
-function ConvertTo-NativeArgument
+function ConvertTo-CommandLineArgument
 {
-    # Windows PowerShell 5.1 drops the double quotes inside an argument it
-    # passes to a native command unless they are escaped.
+    # Quotes one argument by the rules programs parse a command line with, so
+    # that spaces, double quotes, and trailing backslashes arrive unchanged.
     param([string] $Value)
 
-    if ($PSVersionTable.PSVersion.Major -lt 7)
+    if ($Value -and ($Value -notmatch '[\s"]'))
     {
-        return $Value.Replace('"', '\"')
+        return $Value
     }
-    return $Value
+    $backslash = [char]92
+    $quote = [char]34
+    $result = New-Object System.Text.StringBuilder
+    [void]$result.Append($quote)
+    $index = 0
+    while ($true)
+    {
+        $backslashes = 0
+        while (($index -lt $Value.Length) -and ($Value[$index] -eq $backslash))
+        {
+            $index++
+            $backslashes++
+        }
+        if ($index -eq $Value.Length)
+        {
+            [void]$result.Append($backslash, $backslashes * 2)
+            break
+        }
+        if ($Value[$index] -eq $quote)
+        {
+            [void]$result.Append($backslash, $backslashes * 2 + 1)
+            [void]$result.Append($quote)
+        }
+        else
+        {
+            [void]$result.Append($backslash, $backslashes)
+            [void]$result.Append($Value[$index])
+        }
+        $index++
+    }
+    [void]$result.Append($quote)
+    return $result.ToString()
 }
 
 function Invoke-GhText
@@ -552,44 +583,57 @@ function Invoke-GhText
         [string] $Location = ''
     )
 
-    if (-not (Get-Command -Name 'gh' -ErrorAction SilentlyContinue))
+    $command = Get-Command -Name 'gh' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $command)
     {
         throw 'The GitHub CLI (gh) is not installed or is not on PATH.'
     }
-    $nativeArguments = @($Arguments | ForEach-Object { ConvertTo-NativeArgument $_ })
-    $errorFile = [System.IO.Path]::GetTempFileName()
-    $previousPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
+
+    # gh is started as a process of its own, not through the PowerShell
+    # pipeline: its output is read as UTF-8 whatever the console's code page
+    # is, its notices on standard error stay out of the JSON, and Windows
+    # PowerShell 5.1 neither rewrites the arguments nor turns standard error
+    # into error records.
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $command.Path
+    $start.Arguments = (@($Arguments | ForEach-Object { ConvertTo-CommandLineArgument $_ }) -join ' ')
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = $encoding
+    $start.StandardErrorEncoding = $encoding
     if ($Location)
     {
-        Push-Location -LiteralPath $Location
+        $start.WorkingDirectory = $Location
     }
+    else
+    {
+        $start.WorkingDirectory = (Get-Location).Path
+    }
+
+    $process = [System.Diagnostics.Process]::Start($start)
     try
     {
-        # Standard error goes to a file: gh writes notices there, which must
-        # not end up inside the JSON, and 5.1 would turn them into errors.
-        $output = @(& gh @nativeArguments 2>$errorFile | ForEach-Object { [string]$_ })
-        $exitCode = $LASTEXITCODE
-        $errorText = ''
-        if (Test-Path -LiteralPath $errorFile)
-        {
-            $errorText = ([System.IO.File]::ReadAllText($errorFile)).Trim()
-        }
+        # Nothing is typed into gh; closing its input keeps it from waiting.
+        $process.StandardInput.Close()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        $output = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        $errorText = ([string]$errorTask.Result).Trim()
+        $exitCode = $process.ExitCode
     }
     finally
     {
-        if ($Location)
-        {
-            Pop-Location
-        }
-        $ErrorActionPreference = $previousPreference
-        Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+        $process.Dispose()
     }
     if ($exitCode -ne 0)
     {
         throw "gh $($Arguments -join ' ') failed: $errorText"
     }
-    return ($output -join "`n")
+    return $output.Replace("`r`n", "`n").TrimEnd("`n")
 }
 
 function Invoke-GhJson
