@@ -1,0 +1,103 @@
+---
+name: project-bootstrap
+description: Use when a project is to be set up with the heavyflow workflow (charter, conventions, decisions, tracker, GitHub issues and Project), when a setup begun earlier is to be continued, or when the files heavyflow generated in a project should be refreshed after a plugin update.
+argument-hint: "[phase number | refresh]"
+---
+
+# Set up a project with heavyflow
+
+The setup has ten phases, 0 to 9, done in order. Each phase ends with a
+confirmation point: show the developer what the phase produced and start the
+next phase only after they confirm.
+
+The setup records what the developer decides. Propose, explain, and ask;
+never settle an open decision yourself, and never write a decision, a date,
+or a target the developer did not give.
+
+Arguments: `$ARGUMENTS`. A number runs that phase, again if it was already
+done. `refresh` is described under [refresh](#refresh). With no argument,
+continue with the first phase that is not completed.
+
+## The plugin's files
+
+The plugin folder is `${CLAUDE_PLUGIN_ROOT}`. The phase files call it
+`<plugin>`:
+
+| Path | Content |
+| --- | --- |
+| `<plugin>/skills/project-bootstrap/phases/` | One instruction file per phase |
+| `<plugin>/templates/` | The files generated into a project |
+| `<plugin>/scripts/` | Config, item, merge gate, and setup scripts |
+| `<plugin>/checks/Invoke-RepoChecks.ps1` | The repository checks |
+
+Scripts are run as
+`powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/<name>.ps1"`.
+
+## How to run a phase
+
+1. Find where the setup stands: `setup.completedPhases` in
+   `.claude/heavyflow.json`, if the file exists. Tell the developer which
+   phase comes next and what it will produce.
+2. Read that phase's file in full, and only that one, before starting.
+3. Look first at what the project already has of what the phase produces. For
+   each existing piece, offer to keep it, adapt it, or replace it. Never
+   overwrite or delete an existing file without the developer's yes.
+4. Do the phase's steps.
+5. Show what was produced, as a list of files with one line each, and ask the
+   developer to confirm. Change what they ask for and ask again.
+6. On their yes, add the phase's number to `setup.completedPhases`, and
+   commit the phase's files with a message that says which phase it was.
+
+A setup can stop after any phase and continue in a later session.
+
+| # | Phase | File | Produces |
+| --- | --- | --- | --- |
+| 0 | Preflight | `00-preflight.md` | Tool and sign-in checks, the models and effort range, the config |
+| 1 | Charter | `01-charter.md` | `AGENTS.md` and `CLAUDE.md` |
+| 2 | Conventions and documentation base | `02-conventions.md` | Documentation index, conventions, development setup guide |
+| 3 | Architecture and decisions | `03-decisions.md` | One decision document per topic |
+| 4 | Decision review | `04-decision-review.md` | The decision review record |
+| 5 | Roadmap and tracker | `05-roadmap-tracker.md` | Roadmap, trackers, one-page summary |
+| 6 | Workflow documents and tooling | `06-workflow-tooling.md` | Team workflow, guides, settings, optional hook and pull request workflow |
+| 7 | GitHub | `07-github.md` | Merge settings, milestones, the Project, issues, converted trackers |
+| 8 | Project views | `08-project-views.md` | Table, board, and roadmap views |
+| 9 | Verification | `09-verification.md` | A report of what is set up |
+
+## Rules in every phase
+
+- **Credentials:** never type, read, ask for, or store a password, token, or
+  code. When the GitHub CLI is signed out or lacks a scope, give the
+  developer the command to run themselves and wait.
+- **Writing to GitHub:** show a dry run or the exact command first, and run
+  it only after the developer's yes to that step. A yes to one step does not
+  cover the next.
+- **Repository creation:** do not create a GitHub repository. When the
+  project has none, stop and ask the developer.
+- **Templates:** copy the template, fill it from what the developer said and
+  what the repository shows, use the project's own names and paths, and
+  delete every `<!-- heavyflow: ... -->` comment and every unused
+  placeholder. A placeholder left in a document is a defect.
+- **Paths:** the templates assume a `Documentation` folder. When the project
+  uses another folder or other file names, use those, and record the actual
+  paths in the config.
+- **Text:** UTF-8 without a byte-order mark, LF line endings, a newline at
+  the end of each file.
+- **Verified or not:** say which commands you ran and what they printed. Do
+  not describe a command as working unless it was run.
+
+## Refresh
+
+`/heavyflow:project-bootstrap refresh` brings the files that came from the
+plugin up to date after a plugin update. It never touches the project's
+documents.
+
+1. Compare, where the project has them: `.claude/hooks/Protect-Paths.ps1`
+   and `.claude/hooks/Test-ProtectPaths.ps1` with the ones in
+   `<plugin>/templates/claude/hooks/`, and the release tag in
+   `.github/workflows/RepoChecks.yml` with `version` in
+   `<plugin>/.claude-plugin/plugin.json`.
+2. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
+   config's keys with `<plugin>/templates/heavyflow.json` and list keys the
+   template has and the config lacks, with their defaults.
+3. Show the differences and ask which to apply. Apply them on a branch and
+   open a pull request, as for any other change.

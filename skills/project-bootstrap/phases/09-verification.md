@@ -1,0 +1,51 @@
+# Phase 9: verification
+
+Goal: show that the pieces work together, and hand the project over.
+
+Nothing in this phase changes the project, apart from recording the phase as
+completed.
+
+## Steps
+
+1. **Config.**
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Get-WorkflowConfig.ps1" -Require repository,project,tracker
+   ```
+
+2. **Checks.**
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
+   ```
+
+3. **Items.** List every item with its state:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Get-WorkflowItem.ps1" -All
+   ```
+
+   Report the summary: how many items are ready, in progress, blocked, and
+   waiting for a decision.
+4. **A ready item.** For one item the list reports as ready, do what
+   `/heavyflow:task-start <ID> --check` does: report its issue, its
+   milestone, the branch that would be created, and the documents it refers
+   to. Change nothing.
+5. **Hook.** If the hook was installed, run its test:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/Test-ProtectPaths.ps1`.
+6. **Validation commands.** Run each command in `validation.commands` once,
+   if the environment allows, and report the result.
+
+## Report
+
+Tell the developer:
+
+- what is set up: the documents, the config, the settings, the Project with
+  its URL, the number of issues, and the views;
+- what each step above printed, and anything that failed or could not be
+  run;
+- what is left for them: lines the setup scripts marked `For the developer:`,
+  proposals still open, and items that need a decision;
+- how to continue: start a new session and run `/heavyflow:orchestrate` to
+  plan work with sub-sessions, or `/heavyflow:task-start <ID>` to work on
+  one item in the session itself.

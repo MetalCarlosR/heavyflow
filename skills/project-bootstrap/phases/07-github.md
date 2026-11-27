@@ -1,0 +1,102 @@
+# Phase 7: GitHub
+
+Goal: the repository's merge settings, its milestones, the GitHub Project
+with its fields, one issue per tracker item, and trackers that link their
+issues.
+
+Everything in this phase writes to GitHub. Each step shows a dry run or the
+exact command first and runs only after the developer's yes to that step.
+
+## Before starting
+
+1. `gh auth status` must show a signed-in account with the `project` scope.
+   If not, give the developer `gh auth login` or
+   `gh auth refresh -s project` to run themselves, and wait.
+2. The repository must exist on GitHub: `gh repo view --json nameWithOwner,url`.
+   If there is no GitHub remote, stop and ask the developer; do not create a
+   repository.
+3. Set `repository.owner`, `repository.name`, `project.owner`, and
+   `project.title` in the config, then check it:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Get-WorkflowConfig.ps1" -Require repository,tracker
+   ```
+
+4. Work on a branch, not on the base branch, if the project already uses
+   pull requests: step C edits the trackers.
+
+## A. Merge settings
+
+Show the current settings:
+
+```text
+gh api repos/<owner>/<name> --jq "{allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}"
+```
+
+Propose that only squash merging is allowed, that the squash commit takes
+the pull request's title and description, and that merged branches are
+deleted. On the developer's yes:
+
+```text
+gh api -X PATCH repos/<owner>/<name> -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
+```
+
+## B. Milestones and the Project
+
+1. Dry run, and show the developer its output:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Initialize-GitHubProject.ps1" -DryRun
+   ```
+
+2. On their yes, run it again without `-DryRun`.
+3. Write the number it prints as `Project number:` into `project.number` of
+   the config.
+4. Pass on every line that starts with `For the developer:`; those are
+   changes the script will not make on its own.
+
+## C. Issues
+
+1. Check the trackers once more:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1" -Check TrackerIntegrity
+   ```
+
+2. Dry run, and show the developer its output, including how many issues it
+   would create:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Sync-TrackerIssues.ps1" -DryRun
+   ```
+
+3. On their yes, run it again without `-DryRun`. It creates the issues, adds
+   them to the Project, closes the ones the tracker marks as done, and
+   replaces the tracker's Status column with an Issue column.
+4. If it stops part-way, run it again; it does not create an issue twice.
+
+## D. Documents
+
+1. In each tracker, replace the Status row of "How to use this tracker" with
+   the Issue row, and add the paragraph about adding items, both given in
+   the template's comment.
+2. Fill "Where status lives" in the project tracker with the Project's title,
+   URL, and number.
+3. Put the Project's URL into the orchestrator guide.
+4. If the config lists `tracker.priorityLabels`, offer to create those labels
+   with `gh label create`, after showing the commands.
+
+## E. Check
+
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
+```
+
+`RoadmapLinks` must now pass: every tracker row links an issue whose
+dependencies and milestone match it.
+
+## Confirmation
+
+Each dry run is confirmed before its real run. At the end, show the Project's
+URL, the number of issues, and the check results, and ask the developer to
+confirm the phase.

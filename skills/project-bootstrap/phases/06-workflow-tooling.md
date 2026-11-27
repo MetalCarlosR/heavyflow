@@ -1,0 +1,74 @@
+# Phase 6: workflow documents and tooling
+
+Goal: the documents that describe how work is done here, and the settings,
+optional hook, and pull request workflow that go with them.
+
+Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
+`OrchestratorGuide.md`, `AgentTooling.md`, `RepoChecks.md`, `ReviewFocus.md`,
+`<plugin>/templates/claude/`, and `<plugin>/templates/github/`.
+
+## Steps
+
+1. **Team workflow.** Write it from the template, with the base branch, the
+   number of developers, and the date. It describes what the heavyflow
+   skills do; if the developer wants a rule changed, tell them which skill
+   behaviour would then no longer match, and record their decision.
+2. **Orchestrator guide.** Fill in this project's facts: the project at a
+   glance, the document map with every decision document, the critical path
+   between systems, what must not run in parallel, and the table of models
+   and effort from the config's `models`.
+3. **Review focus (optional).** Ask whether the project has rules that
+   matter in review and that no script checks. If so, write them from the
+   agreed decisions and set `documents.reviewFocus` in the config.
+4. **Protective hook.** Ask whether the project has paths agents must never
+   edit by hand, such as build output, pinned third-party code, or generated
+   files. If so:
+   - write each as a rule in `protectedPaths` of the config: a pattern and
+     the reason shown when an edit is blocked. A pattern ending in `/` covers
+     a folder; `*` matches any characters, also across folders;
+   - copy `Protect-Paths.ps1` and `Test-ProtectPaths.ps1` from
+     `<plugin>/templates/claude/hooks/` to `.claude/hooks/`;
+   - run the test:
+     `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/Test-ProtectPaths.ps1`.
+5. **Settings.** Write `.claude/settings.json` from
+   `<plugin>/templates/claude/settings.json`:
+   - replace `<owner>`, `<repository>`, and `<baseBranch>`;
+   - add an allow rule for each validation command, once as `Bash(...)` and
+     once as `PowerShell(...)`, ending in ` *`;
+   - remove the `hooks` block if no hook was installed;
+   - if the project already has a `.claude/settings.json`, merge into it and
+     show the developer the result; do not replace their rules.
+   Tell the developer that `gh pr merge` is allowed without a prompt because
+   `/heavyflow:task-merge` asks in the chat first, and that they can move
+   that rule to the ask list.
+6. **The project's own checks.** If the project has, or wants, scripted
+   checks of its own, such as rules about which code may use what, note their
+   folder in `checks.projectChecks` of the config. Writing such a check is a
+   tracker item, not part of the setup.
+7. **Pull request workflow.** Read `repository` and `version` from
+   `<plugin>/.claude-plugin/plugin.json`.
+   - If `repository` names the plugin's public GitHub repository, write
+     `.github/workflows/RepoChecks.yml` from the template, with
+     `<heavyflow-repository>` as that repository's `owner/name` and
+     `<heavyflow-tag>` as the release tag of that version, and set
+     `merge.requiredChecks` in the config to `["Repository checks"]`.
+   - If it does not, skip the workflow file, leave `merge.requiredChecks`
+     empty, and tell the developer that the checks then run only locally and
+     in the reviewer.
+8. **Guides.** Write the agent tooling guide and the repository checks guide
+   to match what was installed. Add all new documents to the index, and set
+   `documents.teamWorkflow`, `documents.orchestratorGuide`, and
+   `documents.reviewAgainst` in the config to their actual paths.
+9. **Check.** Run the checks and fix every finding:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
+   ```
+
+Settings and hooks are read when a session starts. Tell the developer that
+they take effect in the next session.
+
+## Confirmation
+
+Show the list of generated files, the permission rules, and the hook's
+rules. Ask the developer to confirm them.
