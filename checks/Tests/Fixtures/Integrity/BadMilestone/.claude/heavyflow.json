@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "tracker": {
+    "files": ["Documentation/Tracker.md"],
+    "milestones": [
+      { "name": "M1", "dueOn": "2030-01-31" },
+      { "name": "Later" }
+    ]
+  }
+}

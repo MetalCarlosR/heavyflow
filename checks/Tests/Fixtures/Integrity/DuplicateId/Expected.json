@@ -1,0 +1,14 @@
+{
+    "Function":  "Test-TrackerIntegrity",
+    "Arguments":  {
+                      "Root":  "."
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "TrackerIntegrity",
+                         "File":  "Documentation/Tracker.md",
+                         "Line":  14,
+                         "MessageContains":  "already defined"
+                     }
+                 ]
+}

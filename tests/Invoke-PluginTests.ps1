@@ -12,8 +12,9 @@ Runs, each as its own process:
     in a scratch project against a stand-in for the GitHub CLI;
 
 and then checks the repository's own files: every PowerShell script is
-ASCII-only without a byte-order mark, every JSON file parses, and text files
-use LF line endings and end with a newline.
+ASCII-only without a byte-order mark, every JSON file parses, text files use
+LF line endings and end with a newline, and no file's path is longer than 75
+characters.
 
 None of this needs a network or a GitHub account; the integration tests need
 Git. Exits 1 when anything fails.
@@ -68,12 +69,20 @@ Invoke-Suite 'Integration tests against the stand-in GitHub CLI' 'tests/Integrat
 # The repository's own files.
 Write-Output '== Repository files'
 $problems = @()
+# Windows refuses paths of 260 characters or more unless long paths are
+# switched on, and Claude Code clones the plugin into a folder below the
+# user's profile. Short paths here leave room for a long profile folder.
+$longestPathAllowed = 75
 $files = @(Get-ChildItem -LiteralPath $repositoryRoot -Recurse -File | Where-Object {
         $_.FullName.Substring($repositoryRoot.Length + 1).Replace('\', '/') -notmatch '^(\.git|tests/Output)/'
     })
 foreach ($file in $files)
 {
     $relative = $file.FullName.Substring($repositoryRoot.Length + 1).Replace('\', '/')
+    if ($relative.Length -gt $longestPathAllowed)
+    {
+        $problems += "${relative}: its path has $($relative.Length) characters, more than $longestPathAllowed; shorten a folder or file name"
+    }
     $extension = $file.Extension.ToLowerInvariant()
     $isText = @('.ps1', '.md', '.json', '.yml', '.yaml', '.txt') -contains $extension
     if ((-not $isText) -and ($file.Name -notmatch '^(LICENSE|\.gitattributes|\.gitignore|\.editorconfig)$'))

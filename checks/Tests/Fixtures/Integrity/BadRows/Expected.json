@@ -1,0 +1,26 @@
+{
+    "Function":  "Test-TrackerIntegrity",
+    "Arguments":  {
+                      "Root":  "."
+                  },
+    "Findings":  [
+                     {
+                         "Check":  "TrackerIntegrity",
+                         "File":  "Documentation/Tracker.md",
+                         "Line":  8,
+                         "MessageContains":  "does not start with a tracker ID"
+                     },
+                     {
+                         "Check":  "TrackerIntegrity",
+                         "File":  "Documentation/Tracker.md",
+                         "Line":  9,
+                         "MessageContains":  "cells"
+                     },
+                     {
+                         "Check":  "TrackerIntegrity",
+                         "File":  "Documentation/Tracker.md",
+                         "Line":  9,
+                         "MessageContains":  "\u0027Not started\u0027"
+                     }
+                 ]
+}
