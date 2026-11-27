@@ -78,7 +78,8 @@ documents, and the project's config says which ones to read.
   says so; "Proposed" sections are not agreed.
 - A proposal implemented as if it were an agreed decision.
 - The branch name and commit subjects follow the team workflow, and the
-  linked issue matches the work.
+  linked issue matches the work. The empty first commit `<ID>: Start ...`
+  is how `task-start` claims an item; it is not a finding.
 
 **Conventions**
 
