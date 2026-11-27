@@ -59,6 +59,7 @@ development machine; PowerShell 7 is not.
 | Install scopes: user (every project on the machine), project (`.claude/settings.json`; each collaborator installs once per clone), and local. | User scope is the default recommendation. |
 | `claude plugin validate <folder> --strict` checks a plugin; `claude --plugin-dir <folder>` loads one for a single session. | Both are used in the phase 2 validation. |
 | Files in a plugin's `bin/` folder are put on the shell's `PATH`, but claude.ai and Cowork refuse a plugin that has one. | No `bin/` folder; scripts are called by path. |
+| Observed during the build: Claude Code treats files under `.claude/` as sensitive and asks the developer before an agent writes one, also in the mode that accepts edits. | The config stays in `.claude/`: it holds commands that `task-finish` runs and the hook's rules, so an approval on each change is wanted. The bootstrap changes it once per phase. |
 | Observed during the build, not documented: the PowerShell tool refuses to start a script, whether called directly or through a nested `powershell`, even when a permission rule matches the command exactly. The Bash tool runs the same command when a rule allows it. | The skills run the plugin's scripts with the Bash tool, and the settings template allows them for that tool only. |
 
 ## Layout

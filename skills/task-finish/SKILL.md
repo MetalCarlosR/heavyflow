@@ -77,10 +77,11 @@ run, say so and stop: do not replace it with commands of your own.
    commit. Only if there were blocking findings, run the reviewer once more;
    if it still reports one, stop and tell the developer. Do not ask the
    developer about anything else in this step.
-4. Add every `major` and `minor` finding to the pull request body as an
-   unchecked follow-up item (`gh pr edit <number> --body-file <file>`), so
-   the developer can choose which to do. Fix a finding right away only when
-   it is a quick, local correction.
+4. Update the pull request body (`gh pr edit <number> --body-file <file>`):
+   tick every objective that is done (`- [x]`), leave the others unchecked
+   with a word on why, and add every `major` and `minor` finding as an
+   unchecked follow-up item, so the developer can choose which to do. Fix a
+   finding right away only when it is a quick, local correction.
 5. Keep the final report text exactly as the reviewer produced it.
 
 ## 5. Ready the pull request

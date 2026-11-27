@@ -107,6 +107,9 @@ The plugin holds the method. Each project holds its own facts:
   and the paths agents must not edit. The
   [schema](schema/heavyflow.schema.json) documents every key, and
   [the template](templates/heavyflow.json) shows them all.
+  Claude Code asks you before an agent writes anything under `.claude/`, so
+  you approve each change to this file. That is intended: it holds commands
+  that `/heavyflow:task-finish` runs.
 - Its documents, written from the [templates](templates/Documentation).
 - `.claude/settings.json`, with the permission rules.
 - Optionally, a protective hook in `.claude/hooks/`, which blocks agent
@@ -147,9 +150,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/Invoke-PluginTests.ps1
 claude plugin validate .
 ```
 
-The tests need no network and no GitHub account: the scripts' decisions are
-tested on recorded data. [Documentation/Design.md](Documentation/Design.md)
-records the design and the decisions behind it.
+The tests need no network and no GitHub account. The scripts' decisions are
+tested on recorded data, and the integration tests run the scripts in a
+scratch project against a stand-in for the GitHub CLI, kept in
+`tests/FakeGh`.
+
+To run the skills themselves without GitHub, create that scratch project and
+start Claude Code in it with the plugin loaded for the session:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/New-ScratchProject.ps1 -Path <an empty folder>
+```
+
+It prints the lines that put the stand-in `gh` first on `PATH`. In the
+scratch project, item `A1` is ready to start, `A2` waits for it, and `B1`
+needs a decision; pushes go to a bare repository beside it.
+
+[Documentation/Design.md](Documentation/Design.md) records the design and
+the decisions behind it.
 
 ## Licence
 

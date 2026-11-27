@@ -48,8 +48,9 @@ answer.
 4. Do the phase's steps.
 5. Show what was produced, as a list of files with one line each, and ask the
    developer to confirm. Change what they ask for and ask again.
-6. On their yes, add the phase's number to `setup.completedPhases`, and
-   commit the phase's files with a message that says which phase it was.
+6. On their yes, add the phase's number to `setup.completedPhases`, in the
+   same edit as the phase's other changes to the config, and commit the
+   phase's files with a message that says which phase it was.
 
 A setup can stop after any phase and continue in a later session.
 
@@ -76,6 +77,12 @@ A setup can stop after any phase and continue in a later session.
   cover the next.
 - **Repository creation:** do not create a GitHub repository. When the
   project has none, stop and ask the developer.
+- **Files under `.claude/`:** Claude Code asks the developer before an agent
+  writes there, which covers the config, the settings, and the hook. That is
+  intended: the config holds commands that `/heavyflow:task-finish` runs. So
+  change the config once per phase, at its end, and tell the developer that
+  an approval prompt is coming. If the write is refused, stop and say so:
+  the phase is not complete without it.
 - **Templates:** copy the template, fill it from what the developer said and
   what the repository shows, use the project's own names and paths, and
   delete every `<!-- heavyflow: ... -->` comment and every unused
