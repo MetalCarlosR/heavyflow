@@ -245,7 +245,54 @@ function Read-HeavyflowConfig
     {
         $config.project.owner = $config.repository.owner
     }
+    $config.validation.commands = @(ConvertTo-ValidationCommand -Commands @($config.validation.commands))
     return $config
+}
+
+function ConvertTo-ValidationCommand
+{
+    # Gives every validation command the same form: a name, the command to
+    # run, and the shell that runs it. An entry may be written as the command
+    # alone, and may leave the shell out.
+    #
+    # The shell is "powershell" unless the entry says otherwise: build tools
+    # for Windows need the Windows PATH, and in Git Bash Git's own link.exe,
+    # find.exe, and sort.exe come before the Windows ones. A command that
+    # starts a PowerShell script gets "bash", because Claude Code's
+    # PowerShell tool asks every time a script is started, whatever the
+    # permission rules say.
+    param([object[]] $Commands = @())
+
+    $result = @()
+    foreach ($command in $Commands)
+    {
+        if ($null -eq $command)
+        {
+            continue
+        }
+        if ($command -is [string])
+        {
+            $name = $command
+            $run = $command
+            $shell = ''
+        }
+        else
+        {
+            $name = [string](Get-PropertyValue $command 'name' '')
+            $run = [string](Get-PropertyValue $command 'run' '')
+            $shell = [string](Get-PropertyValue $command 'shell' '')
+        }
+        if (-not $shell)
+        {
+            $shell = 'powershell'
+            if ($run -match '^\s*(powershell|pwsh)(\.exe)?\s')
+            {
+                $shell = 'bash'
+            }
+        }
+        $result += [pscustomobject]@{ name = $name; run = $run; shell = $shell }
+    }
+    return $result
 }
 
 function Test-ConfigValueSet
@@ -308,7 +355,11 @@ function Test-HeavyflowConfig
     {
         if ((-not (Get-PropertyValue $command 'name')) -or (-not (Get-PropertyValue $command 'run')))
         {
-            $problems += 'every entry of validation.commands needs a name and a run value'
+            $problems += 'every entry of validation.commands is a command as text, or an object such as { "name": "Build", "run": "<command>" }; one has no name or no run value'
+        }
+        elseif (@('powershell', 'bash') -notcontains [string](Get-PropertyValue $command 'shell' ''))
+        {
+            $problems += "validation.commands: the shell of '$(Get-PropertyValue $command 'name')' must be powershell or bash"
         }
     }
     foreach ($rule in @($Config.protectedPaths))
@@ -795,7 +846,12 @@ function Get-WorkflowItemReport
         [string] $Id = '',
         # The day an item counts as overdue against, as YYYY-MM-DD; today
         # when empty. Tests give a fixed day.
-        [string] $Today = ''
+        [string] $Today = '',
+        # The tracker IDs whose rows are on the base branch. An item whose
+        # row is only on another branch, as after a tracker sync that is not
+        # merged yet, is not ready. $null when the base branch could not be
+        # read; the condition is then not checked.
+        $BaseBranchIds = $null
     )
 
     if (-not $Today)
@@ -859,6 +915,10 @@ function Get-WorkflowItemReport
         if (-not $item.File)
         {
             $reasons += "$($item.Id) has no row in a tracker document"
+        }
+        elseif (($null -ne $BaseBranchIds) -and (@($BaseBranchIds) -cnotcontains $item.Id))
+        {
+            $reasons += "its tracker row is not on $($Config.repository.baseBranch) yet; merge the tracker change first"
         }
 
         $issue = $null
@@ -1303,6 +1363,76 @@ function Test-PathPattern
     return (($path -eq $normalized) -or $path.StartsWith("$normalized/"))
 }
 
+function Read-ReviewerReport
+{
+    # Reads a pull request comment as a reviewer report. Returns $null when
+    # the comment is not one: its first line is not the reviewer's first
+    # line. Otherwise returns the reviewed commit, the result line, and, when
+    # the text does not have the form the reviewer agent writes, what is
+    # wrong with it.
+    #
+    # The report runs from the "Reviewed" line through the first "Result:"
+    # line, with the "Rules read:" line second and the four section headings
+    # in their order, each with at least one entry. A summary or a reworded
+    # report does not have that form. Blank lines, a code fence around the
+    # report, and anything after the "Result:" line are not looked at.
+    param([string] $Text)
+
+    $lines = @($Text.Replace("`r", '') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and ($_ -notmatch '^(```|~~~)') })
+    if (($lines.Count -eq 0) -or ($lines[0] -notmatch '^Reviewed ([0-9a-f]{7,40}) on .+ against .+$'))
+    {
+        return $null
+    }
+    $commit = $Matches[1]
+
+    $resultIndex = -1
+    for ($index = 1; $index -lt $lines.Count; $index++)
+    {
+        if ($lines[$index] -match '^Result: (clean|changes needed)$')
+        {
+            $resultIndex = $index
+            break
+        }
+    }
+    if ($resultIndex -lt 0)
+    {
+        return [pscustomobject]@{ commit = $commit; result = ''; problem = "it has no line 'Result: clean' or 'Result: changes needed'" }
+    }
+
+    $problem = ''
+    if (($lines.Count -lt 2) -or ($lines[1] -notmatch '^Rules read: .+'))
+    {
+        $problem = "its second line is not the 'Rules read:' line"
+    }
+    $position = 1
+    foreach ($heading in @('## Boundaries', '## Documentation and tracking', '## Conventions', '## Correctness'))
+    {
+        if ($problem)
+        {
+            break
+        }
+        $found = -1
+        for ($index = $position + 1; $index -lt $resultIndex; $index++)
+        {
+            if ($lines[$index] -ceq $heading)
+            {
+                $found = $index
+                break
+            }
+        }
+        if ($found -lt 0)
+        {
+            $problem = "the section '$heading' is missing before the Result line, or out of order"
+        }
+        elseif ((($found + 1) -ge $resultIndex) -or (-not $lines[$found + 1].StartsWith('- ')))
+        {
+            $problem = "the section '$heading' has no entry"
+        }
+        $position = $found
+    }
+    return [pscustomobject]@{ commit = $commit; result = $lines[$resultIndex]; problem = $problem }
+}
+
 function Get-MergeGateReport
 {
     # Evaluates every condition a pull request must meet before it is merged.
@@ -1484,18 +1614,19 @@ function Get-MergeGateReport
         $comments = @(@(Get-PropertyValue $PullRequest 'comments' @()) | Sort-Object { [string](Get-PropertyValue $_ 'createdAt' '') })
         foreach ($comment in $comments)
         {
-            # The report's first and last lines, not counting blank lines or a
-            # code fence that a reviewer may have put around the whole report.
-            $lines = @(([string](Get-PropertyValue $comment 'body' '')).Replace("`r", '') -split "`n" |
-                ForEach-Object { $_.Trim() } | Where-Object { $_ -and ($_ -notmatch '^(```|~~~)') })
-            if (($lines.Count -gt 0) -and ($lines[0] -match '^Reviewed ([0-9a-f]{7,40}) on .+ against .+$'))
+            $candidate = Read-ReviewerReport -Text ([string](Get-PropertyValue $comment 'body' ''))
+            if ($null -ne $candidate)
             {
-                $report = [pscustomobject]@{ commit = $Matches[1]; result = $lines[$lines.Count - 1] }
+                $report = $candidate
             }
         }
         if ($null -eq $report)
         {
             $approvalDetail = 'no reviewer report is posted on the pull request'
+        }
+        elseif ($report.problem)
+        {
+            $approvalDetail = "the latest reviewer report is not as the reviewer writes it: $($report.problem). Run the reviewer again and post its report unchanged; a report is never edited"
         }
         elseif (@($commits | Where-Object { $_.StartsWith($report.commit) }).Count -eq 0)
         {

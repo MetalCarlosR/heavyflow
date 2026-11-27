@@ -1,6 +1,6 @@
 ---
 name: tracker-sync
-description: Use when rows were added to an implementation tracker and need their GitHub issues and Project items, when the roadmap check reports a tracker item without an issue link, or when the trackers are first turned into issues.
+description: Use when rows were added to an implementation tracker and need their GitHub issues and Project items, when a tracker row's milestone, dependencies, or reference changed and its issue should follow, when the roadmap check reports a tracker item without an issue link, or when the trackers are first turned into issues.
 argument-hint: ""
 ---
 
@@ -56,9 +56,14 @@ in a temporary folder outside the repository, such as
 `[ { "id": "A3", "issue": 12 } ]`, and add `-AdoptFile "<file>"` to the dry
 run and to the real run.
 
+The dry run also lists open issues it would update because their tracker
+row changed its milestone, dependencies, or reference since the issue was
+written. Only the tracker lines at the top of such an issue are rewritten;
+text below them stays.
+
 Show the developer the output and ask whether to create these on GitHub.
 Continue only on a clear yes. If the dry run says nothing is to be created,
-linked, or added, report that and stop.
+adopted, linked, added, or updated, report that and stop.
 
 If the tracker gained a new section, also run the Project setup as a dry
 run. It names the option the developer must add to the Project's System
@@ -98,3 +103,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scrip
    items. `/heavyflow:task-finish` then validates and reviews it like any
    other branch without a tracker ID.
 4. Report the issues created, with their numbers, and the pull request URL.
+   Say that the new items are not ready to start until this pull request is
+   merged: an item is ready only when its tracker row is on the base
+   branch, and until then `/heavyflow:task-start` refuses it.

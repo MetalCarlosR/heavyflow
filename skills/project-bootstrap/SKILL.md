@@ -143,8 +143,9 @@ right; say so when a phase is `unconfirmed`.
 ## Refresh
 
 `/heavyflow:project-bootstrap refresh` brings the files that came from the
-plugin up to date after a plugin update. It never touches the project's
-documents.
+plugin up to date after a plugin update. It changes none of the project's
+documents by itself; it proposes corrections where a document describes a
+heavyflow command that has since changed.
 
 1. Compare, where the project has them: `.claude/hooks/Protect-Paths.ps1`
    and `.claude/hooks/Test-ProtectPaths.ps1` with the ones in
@@ -154,5 +155,12 @@ documents.
 2. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
    config's keys with `<plugin>/templates/heavyflow.json` and list keys the
    template has and the config lacks, with their defaults.
-3. Show the differences and ask which to apply. Apply them on a branch and
+3. Compare what the project's own documents say the heavyflow commands do
+   with what they do now: the project tracker, the team workflow, and the
+   agent tooling guide against their templates in
+   `<plugin>/templates/Documentation/`, and against
+   `<plugin>/CHANGELOG.md`. A statement that a plugin update made untrue,
+   such as which command sets an item's dates, is listed with the corrected
+   sentence. The project's own content in those documents is not compared.
+4. Show the differences and ask which to apply. Apply them on a branch and
    open a pull request, as for any other change.

@@ -142,7 +142,7 @@ Test-Case 'Config: wrong values are reported' {
     Assert-Contains $problems 'minimumEffort is higher' 'effort range'
     Assert-Contains $problems 'models.reviewer.effort' 'reviewer effort'
     Assert-Contains $problems 'orchestrator.decisionsThrough' 'routing'
-    Assert-Contains $problems 'validation.commands needs a name and a run value' 'validation command'
+    Assert-Contains $problems 'validation.commands is a command as text, or an object' 'validation command'
     Assert-Contains $problems 'protectedPaths needs a pattern and a reason' 'protected path'
 }
 
@@ -293,6 +293,32 @@ Test-Case 'Items: the identifiers for a status change' {
     Assert-Equal 'Decision needed' $target.statuses.decisionNeeded.name 'decision needed name'
 }
 
+Test-Case 'Items: a row that is not on the base branch yet is not ready' {
+    $onBase = @($sampleItems | ForEach-Object { $_.Id } | Where-Object { $_ -ne 'A2' })
+    $reports = @(Get-WorkflowItemReport -Config $sampleConfig -TrackerItems $sampleItems -State $sampleState -BaseBranchIds $onBase)
+    $second = @($reports | Where-Object { $_.id -eq 'A2' })[0]
+    Assert-True (-not $second.ready) 'A2 is not ready'
+    Assert-Contains @($second.reasons) 'its tracker row is not on main yet; merge the tracker change first' 'the reason'
+    $unchecked = @(Get-WorkflowItemReport -Config $sampleConfig -TrackerItems $sampleItems -State $sampleState)
+    $same = @(Get-WorkflowItemReport -Config $sampleConfig -TrackerItems $sampleItems -State $sampleState -BaseBranchIds @($sampleItems | ForEach-Object { $_.Id }))
+    Assert-Equal (@($unchecked | Where-Object { $_.ready } | ForEach-Object { $_.id }) -join ',') (@($same | Where-Object { $_.ready } | ForEach-Object { $_.id }) -join ',') 'with every row on the base branch, nothing changes'
+    Assert-True (@($unchecked | Where-Object { $_.id -eq 'A2' })[0].reasons -notcontains 'its tracker row is not on main yet; merge the tracker change first') 'unknown base branch: the condition is not checked'
+}
+
+Test-Case 'Config: a validation command may be plain text, and each gets a shell' {
+    $folder = New-TestProject '{ "version": 1, "validation": { "commands": [ "cargo build", { "name": "Test", "run": "cargo test" }, { "name": "Script", "run": "powershell -NoProfile -File Tests/Run.ps1" }, { "name": "Forced", "run": "make all", "shell": "bash" } ] } }'
+    $config = Read-HeavyflowConfig -Root $folder
+    $commands = @($config.validation.commands)
+    Assert-Equal 4 $commands.Count 'commands'
+    Assert-Equal 'cargo build' $commands[0].name 'plain text names itself'
+    Assert-Equal 'cargo build' $commands[0].run 'plain text is the command'
+    Assert-Equal 'powershell,powershell,bash,bash' (@($commands | ForEach-Object { $_.shell }) -join ',') 'shells'
+    Assert-Equal 0 @(Test-HeavyflowConfig -Config $config -Root $folder).Count 'problems'
+    $wrong = New-TestProject '{ "version": 1, "validation": { "commands": [ { "name": "Build", "run": "make", "shell": "fish" } ] } }'
+    $problems = @(Test-HeavyflowConfig -Config (Read-HeavyflowConfig -Root $wrong) -Root $wrong)
+    Assert-Contains $problems "the shell of 'Build' must be powershell or bash" 'an unknown shell'
+}
+
 # ---------------------------------------------------------------------------
 # Dates
 # ---------------------------------------------------------------------------
@@ -396,7 +422,7 @@ Test-Case 'Dates: what the developer should weigh is a warning' {
 # ---------------------------------------------------------------------------
 
 $headCommit = '1111111111111111111111111111111111111111'
-$cleanReport = "Reviewed $headCommit on Fable against main`nRules read: AGENTS.md`n`n## Boundaries`n- None.`n`nResult: clean`n"
+$cleanReport = "Reviewed $headCommit on Fable against main`nRules read: AGENTS.md`n`n## Boundaries`n- None.`n`n## Documentation and tracking`n- [minor] Documentation/Guide.md:3: a typo - fix it`n`n## Conventions`n- None.`n`n## Correctness`n- None.`n`nResult: clean`n"
 $passingCheck = @{
     __typename = 'CheckRun'; name = 'Repository checks'; status = 'COMPLETED'; conclusion = 'SUCCESS'
     startedAt = '2030-01-01T10:00:00Z'; completedAt = '2030-01-01T10:01:00Z'
@@ -618,6 +644,53 @@ Test-Case 'Gate, solo: a report posted inside a code fence is still read' {
     $fencedChanges = $fenced.Replace('Result: clean', 'Result: changes needed')
     $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = $fencedChanges; createdAt = '2030-01-01T11:00:00Z' }) }
     Assert-Contains @((Get-Condition $report 'approval').detail) "ends with 'Result: changes needed'" 'changes needed inside a fence'
+}
+
+function Get-ApprovalOf
+{
+    # The approval condition for a pull request whose only comment is -Body.
+    param([string] $Body)
+
+    $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = $Body; createdAt = '2030-01-01T11:00:00Z' }) }
+    return (Get-Condition $report 'approval')
+}
+
+Test-Case 'Gate, solo: a report that was summarized or rearranged does not count' {
+    $summary = "Reviewed $headCommit on Fable against main`n`nThe change is fine; one typo in the guide.`n`nResult: clean`n"
+    $approval = Get-ApprovalOf $summary
+    Assert-True (-not $approval.pass) 'a summary that keeps the first and last line'
+    Assert-Contains @($approval.detail) "its second line is not the 'Rules read:' line" 'the reason for the summary'
+    Assert-Contains @($approval.detail) 'Run the reviewer again and post its report unchanged' 'what to do'
+
+    $moved = $cleanReport.Replace("Rules read: AGENTS.md`n", "Rules read: AGENTS.md`nResult: clean`n")
+    $approval = Get-ApprovalOf $moved
+    Assert-True (-not $approval.pass) 'a result line moved to the top'
+    Assert-Contains @($approval.detail) "the section '## Boundaries' is missing before the Result line" 'the reason for the moved line'
+
+    $dropped = $cleanReport.Replace("## Conventions`n- None.`n`n", '')
+    Assert-Contains @((Get-ApprovalOf $dropped).detail) "the section '## Conventions' is missing" 'a section left out'
+
+    $empty = $cleanReport.Replace("## Correctness`n- None.`n", "## Correctness`n")
+    Assert-Contains @((Get-ApprovalOf $empty).detail) "the section '## Correctness' has no entry" 'a section without an entry'
+
+    $noResult = $cleanReport.Replace('Result: clean', 'All good.')
+    Assert-Contains @((Get-ApprovalOf $noResult).detail) "it has no line 'Result: clean' or 'Result: changes needed'" 'no result line'
+}
+
+Test-Case 'Gate, solo: text after the result line is not part of the report' {
+    $withNotes = $cleanReport + "`nNotes for the caller: the earlier run found two problems, both fixed.`n"
+    $approval = Get-ApprovalOf $withNotes
+    Assert-True $approval.pass "approval ($($approval.detail))"
+    $changes = $cleanReport.Replace('Result: clean', 'Result: changes needed') + "`nResult: clean`n"
+    Assert-Contains @((Get-ApprovalOf $changes).detail) "ends with 'Result: changes needed'" 'a second result line does not replace the first'
+}
+
+Test-Case 'Gate, solo: a comment that is not a report is passed over' {
+    Assert-True ($null -eq (Read-ReviewerReport -Text "Looks good to me.`nResult: clean")) 'an ordinary comment'
+    $read = Read-ReviewerReport -Text $cleanReport
+    Assert-Equal $headCommit $read.commit 'commit'
+    Assert-Equal 'Result: clean' $read.result 'result'
+    Assert-Equal '' $read.problem 'problem'
 }
 
 Test-Case 'Gate, two developers: an approval by the other developer passes' {
@@ -866,6 +939,62 @@ Test-Case 'Sync: an adoption that cannot be carried out is a problem' {
     $same = Get-AdoptPlan @{ A1 = 9 }
     Assert-Equal 'link' $same[0].action 'an item that names its own issue is left as it is'
     Assert-Equal 0 @($same | ForEach-Object { $_.problems }).Count 'without a problem'
+}
+
+function Get-RefreshOf
+{
+    # The refresh of item A2 of the status tracker, whose issue has -Body and
+    # -Milestone, after the tracker text was changed with -Replace.
+    param([string] $Body, [string] $Milestone = 'M1', [string[]] $Replace = @(), [string] $IssueState = 'OPEN', [string] $DependsOnText = '#1')
+
+    $folder = New-StatusTrackerProject
+    if ($Replace.Count -eq 2)
+    {
+        $path = Join-Path (Join-Path $folder 'Documentation') 'ImplementationTracker.md'
+        Write-Utf8File -Path $path -Text $statusTrackerText.Replace($Replace[0], $Replace[1])
+    }
+    $config = Read-HeavyflowConfig -Root $folder
+    $items = @(Get-ProjectTrackerItem -Config $config -Root $folder)
+    $gitHub = [pscustomobject]@{
+        issues = @(
+            [pscustomobject]@{ number = 1; title = 'A1: First item'; state = 'CLOSED'; body = ''; url = 'https://github.com/example-owner/example-project/issues/1' },
+            [pscustomobject]@{ number = 2; title = 'A2: Second item'; state = $IssueState; body = $Body; url = 'https://github.com/example-owner/example-project/issues/2'; milestone = [pscustomobject]@{ title = $Milestone } }
+        )
+        pullRequests = @(); project = [pscustomobject]@{ id = 'PVT_example'; number = 1 }; items = @(); fields = @(); viewer = 'dev-one'
+    }
+    $entry = @(Get-TrackerSyncPlan -Config $config -TrackerItems $items -State $gitHub)[1]
+    return (Get-IssueRefresh -Config $config -PlanItem $entry -DependsOnText $DependsOnText)
+}
+
+$writtenBody = "Tracker ID: A2`nMilestone: M1`nSystem: Alpha`nDepends on: #1`nReference: [Plan](https://github.com/example-owner/example-project/blob/main/Plans/Plan.md#scope)`n`nFrom the [tracker](https://github.com/example-owner/example-project/blob/main/Documentation/ImplementationTracker.md)."
+
+Test-Case 'Sync: an issue that matches its tracker row is left alone' {
+    Assert-True ($null -eq (Get-RefreshOf $writtenBody)) 'the body the sync wrote'
+    Assert-True ($null -eq (Get-RefreshOf ($writtenBody + "`n`n---`n`nNotes someone added."))) 'with text below the tracker lines'
+}
+
+Test-Case 'Sync: an issue is brought up to date when its tracker row changed' {
+    $refresh = Get-RefreshOf ($writtenBody + "`n`n---`n`n- [ ] A checklist someone added.") -Replace @('[Plan](../Plans/Plan.md#scope)', '[Plan](../Plans/Plan.md)')
+    Assert-Equal 'reference' ($refresh.changed -join ',') 'what changed'
+    Assert-Contains @($refresh.body) 'Reference: [Plan](https://github.com/example-owner/example-project/blob/main/Plans/Plan.md)' 'the new reference'
+    Assert-True (-not $refresh.body.Contains('#scope')) 'the old anchor is gone'
+    Assert-Contains @($refresh.body) "ImplementationTracker.md).`n`n---`n`n- [ ] A checklist someone added." 'the text below is kept'
+    Assert-Equal '' $refresh.setMilestone 'the milestone stays'
+
+    $moved = Get-RefreshOf $writtenBody -Replace @('| A2 | Second item | M1 |', '| A2 | Second item | Later |')
+    Assert-Equal 'milestone line,milestone' ($moved.changed -join ',') 'a moved milestone'
+    Assert-Equal 'Later' $moved.setMilestone 'the milestone to set'
+
+    $depends = Get-RefreshOf $writtenBody -DependsOnText 'none'
+    Assert-Equal 'dependencies' ($depends.changed -join ',') 'changed dependencies'
+    $pending = Get-RefreshOf $writtenBody -DependsOnText ''
+    Assert-Equal 'dependencies' ($pending.changed -join ',') 'a dependency whose issue comes in this run'
+}
+
+Test-Case 'Sync: a closed issue, and a body the sync did not write, are not touched' {
+    $changedRow = @('[Plan](../Plans/Plan.md#scope)', '[Plan](../Plans/Plan.md)')
+    Assert-True ($null -eq (Get-RefreshOf $writtenBody -Replace $changedRow -IssueState 'CLOSED')) 'a closed issue'
+    Assert-True ($null -eq (Get-RefreshOf 'Written by hand, with no tracker lines.' -Replace $changedRow)) 'a body written by hand'
 }
 
 Test-Case 'Sync: the issue body' {

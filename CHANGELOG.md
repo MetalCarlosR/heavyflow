@@ -43,8 +43,27 @@ First version.
   document in which a sub-session describes what it built, and
   `task-finish` and the reviewer check that it says what is true after the
   change, not what was changed.
+- Lessons from the first full run on a real repository:
+  - the merge gate reads the reviewer report's whole form and refuses one
+    that was summarized or rearranged; `task-finish` posts the report from
+    a file, unchanged, and checks the gate's answer; a report is never
+    edited, the reviewer is run again;
+  - `task-finish` passes the configured reviewer model, and waits for a
+    reviewer that runs in the background;
+  - each validation command has a `shell`, PowerShell by default, and may
+    be written as plain text;
+  - an item is ready only when its tracker row is on the base branch;
+  - the sync updates an open issue whose tracker row changed;
+  - the item report says how many done items it leaves out;
+  - briefs that change a decision cover every place that mentions it;
+  - `refresh` proposes corrections where a project document describes a
+    command that has changed.
 
-Not yet verified against GitHub itself: creating issues and a Project,
-setting item dates, the merge, the merge gate with real checks, the Project
-views, and the GitHub action. The [validation report](Documentation/Validation.md) says what was
-verified and what was not.
+First used on a real repository on 2026-11-27, with real GitHub: the setup
+with its Project and views, issues, claiming, finishing, the reviewer, the
+merge gate, squash merges, the start date, and the adoption of an existing
+issue. Not yet verified there: the GitHub action and the pull request
+workflow template, required checks from real workflow runs, target dates set
+by `plan-dates`, and the later phases of setting up a repository that
+already has code. The [validation report](Documentation/Validation.md) says
+what was verified before that first use.

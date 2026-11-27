@@ -101,7 +101,16 @@ or effort changed unless the environment confirms it.
 
 ## Reviewing a finished sub-session
 
-`/heavyflow:task-finish` posts the reviewer's report on the pull request.
+A sub-session's turn can end before its task has: its reviewer may run in
+the background. A turn whose message begins
+`Waiting for the reviewer; nothing to review yet.` is not a result. Do
+nothing with it, and do not report it to the developer; the session
+continues by itself when the review is back.
+
+`/heavyflow:task-finish` posts the reviewer's report on the pull request,
+unchanged. If what is posted is a summary or differs from the reviewer's
+form, the merge gate refuses it: have the reviewer run again, and never have
+a report edited.
 Read it (`gh pr view <number> --comments`), read the change
 (`gh pr diff <number>`), and check that:
 
@@ -139,7 +148,9 @@ session is waiting for them, and never pass on an approval yourself.
 ## After a batch
 
 When the sub-sessions of a batch are done, verify on GitHub what merged and
-which issues closed, then give the developer a short summary: what merged,
+which issues closed. The item report leaves done items out of its list
+unless asked: run `Get-WorkflowItem.ps1 -All -IncludeDone` to see them. Then
+give the developer a short summary: what merged,
 with pull request links; open follow-ups; and the next ready items, each
 proposed with its recommended model and effort.
 

@@ -129,3 +129,9 @@ Write `- None.` under a section with no findings. The last line is
 `Result: clean` when there are no blocking findings, and
 `Result: changes needed` otherwise. Name the model you are actually running
 on in the first line, whichever it is.
+
+The `Result:` line ends your output. Write nothing after it: no notes for
+the caller, no summary, no offer. What the caller should know is a finding
+in the section it belongs to, as `minor` when it needs no change. The report
+is posted on the pull request word for word, and the merge gate reads its
+form.

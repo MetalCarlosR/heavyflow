@@ -111,15 +111,24 @@
       "properties": {
         "commands": {
           "type": "array",
-          "description": "The commands task-finish runs, in order. All must pass.",
+          "description": "The commands task-finish runs, in order. All must pass. An entry is the command as text, or an object.",
           "items": {
-            "type": "object",
-            "properties": {
-              "name": { "type": "string" },
-              "run": { "type": "string", "description": "The command line, run from the repository root." }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
+            "oneOf": [
+              { "type": "string", "description": "The command line, run from the repository root with the PowerShell tool." },
+              {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "run": { "type": "string", "description": "The command line, run from the repository root." },
+                  "shell": {
+                    "enum": ["powershell", "bash"],
+                    "description": "The tool that runs the command. Default: powershell, and bash for a command that starts a PowerShell script."
+                  }
+                },
+                "required": ["name", "run"],
+                "additionalProperties": false
+              }
+            ]
           }
         }
       },

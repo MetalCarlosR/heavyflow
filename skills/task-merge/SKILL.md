@@ -32,12 +32,17 @@ If the output is lines that start with `heavyflow`, show them and stop.
 Otherwise it is a JSON report. If `pass` is false, print the `name` and
 `detail` of every condition whose `pass` is false, and stop.
 
+If `approval` fails because the reviewer report is not as the reviewer
+writes it, the remedy is a new reviewer run whose report is posted
+unchanged. Never edit a posted report or ask for one to be reworded so that
+the gate passes.
+
 The gate is: the pull request is open, not a draft, and mergeable; every
 check's latest run on the latest commit passed, and the checks the project
 requires ran and succeeded, a missing or skipped one counting as not passed;
 and either another developer approved it or, when the repository has one
-collaborator, the latest reviewer report posted on it ends with
-`Result: clean`.
+collaborator, the latest reviewer report posted on it has the reviewer's
+form and its result line is `Result: clean`.
 
 ## 2. Ask once
 
@@ -88,6 +93,9 @@ merge the base branch into it, check the gate again and ask again.
 - If this session works in a linked worktree, leave it and its branch in
   place and report them; ask the developer before removing the worktree
   with `git worktree remove <path>`.
+- On Windows, a worktree's folder cannot be deleted while a session still
+  has it open; the command then fails on the folder with "Permission
+  denied". The session that used it is archived or closed first.
 - Otherwise: `git switch <base branch>`, `git pull --ff-only`, and delete
   the local branch if it still exists (`git branch -D <branch>`, which asks
   first).
@@ -95,8 +103,9 @@ merge the base branch into it, check the gate again and ask again.
 ## 5. Confirm the issues
 
 Do this after every merge, whoever runs it. Merging closes the issues, but
-the Project does not always move their items: an item can stay in progress
-after its issue closed.
+the Project does not move their items reliably: after a squash merge an
+item usually stays in progress although its issue closed. Expect to set the
+status yourself.
 
 For each issue the pull request body closes, check that it is closed
 (`gh issue view <n> --json state`) and that its Project status is the "done"

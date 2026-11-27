@@ -235,6 +235,8 @@ function Get-TrackerSyncPlan
         $pendingDependencies = $false
         $adoptedTitle = ''
         $adoptedBody = ''
+        $issueBody = ''
+        $issueMilestone = ''
         $adoptNumber = 0
         if ($Adoptions.ContainsKey($item.Id))
         {
@@ -302,7 +304,9 @@ function Get-TrackerSyncPlan
             }
             $addToProject = (-not $onProject.ContainsKey($number))
             # An earlier run that stopped part-way leaves this placeholder.
-            $pendingDependencies = ([string](Get-PropertyValue $issue 'body' '') -match '(?m)^Depends on: pending\s*$')
+            $issueBody = [string](Get-PropertyValue $issue 'body' '')
+            $issueMilestone = [string](Get-PropertyValue (Get-PropertyValue $issue 'milestone') 'title' '')
+            $pendingDependencies = ($issueBody -match '(?m)^Depends on: pending\s*$')
         }
 
         $plan += [pscustomobject]@{
@@ -319,6 +323,9 @@ function Get-TrackerSyncPlan
             writeDependencies = (($action -eq 'create') -or ($action -eq 'adopt') -or $pendingDependencies)
             adoptedTitle = $adoptedTitle
             adoptedBody = $adoptedBody
+            issueOpen = $isOpen
+            issueBody = $issueBody
+            issueMilestone = $issueMilestone
             close = (($null -ne $item.Status) -and ($statusKey -eq 'done') -and $isOpen)
             dependsOn = @($item.DependsOn)
             reference = [string]$item.Reference
@@ -408,6 +415,95 @@ function Get-IssueBody
     $lines += ''
     $lines += "From the [tracker](https://github.com/$repository/blob/$branch/$($PlanItem.file))."
     return ($lines -join "`n")
+}
+
+function Get-IssueRefresh
+{
+    # What an existing issue needs so that it matches its tracker row again,
+    # after the row's milestone, dependencies, or reference changed. Returns
+    # $null when nothing differs, and otherwise:
+    #   body          the issue's new body: the tracker lines as they should
+    #                 be, followed by whatever text came after them
+    #   setMilestone  the milestone to set, or '' to leave it
+    #   changed       what differs, as words for the developer
+    # Only a body that starts with the tracker lines this plugin writes is
+    # touched, and only an open issue: a closed one is finished work.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [Parameter(Mandatory = $true)] $PlanItem,
+        # "#1, #2" or "none"; '' when a dependency has no issue number yet.
+        [string] $DependsOnText = ''
+    )
+
+    if ((-not $PlanItem.issueOpen) -or ($null -eq $PlanItem.issueNumber))
+    {
+        return $null
+    }
+    $current = ([string]$PlanItem.issueBody).Replace("`r`n", "`n")
+    if (-not $current.StartsWith("Tracker ID: $($PlanItem.id)`n"))
+    {
+        return $null
+    }
+
+    $dependsForBody = $DependsOnText
+    if (-not $dependsForBody)
+    {
+        $dependsForBody = 'pending'
+    }
+    $expected = Get-IssueBody -Config $Config -PlanItem $PlanItem -DependsOnText $dependsForBody
+
+    # The tracker lines end with the line that links the tracker.
+    $currentLines = @($current -split "`n")
+    $blockEnd = -1
+    for ($index = 0; $index -lt $currentLines.Count; $index++)
+    {
+        if ($currentLines[$index].StartsWith('From the [tracker]('))
+        {
+            $blockEnd = $index
+            break
+        }
+    }
+    if ($blockEnd -lt 0)
+    {
+        return $null
+    }
+    $rest = ''
+    if (($blockEnd + 1) -lt $currentLines.Count)
+    {
+        $rest = "`n" + (@($currentLines[($blockEnd + 1)..($currentLines.Count - 1)]) -join "`n")
+    }
+
+    $changed = @()
+    $words = [ordered]@{
+        'Milestone: ' = 'milestone line'; 'System: ' = 'system'; 'Depends on: ' = 'dependencies'
+        'Reference: ' = 'reference'; 'From the [tracker](' = 'tracker link'
+    }
+    $expectedLines = @($expected -split "`n")
+    foreach ($prefix in $words.Keys)
+    {
+        $was = @($currentLines[0..$blockEnd] | Where-Object { $_.StartsWith($prefix) }) -join "`n"
+        $now = @($expectedLines | Where-Object { $_.StartsWith($prefix) }) -join "`n"
+        if ($was -cne $now)
+        {
+            $changed += $words[$prefix]
+        }
+    }
+
+    $setMilestone = ''
+    if ($PlanItem.milestone -and ([string]$PlanItem.issueMilestone -cne [string]$PlanItem.milestone))
+    {
+        $setMilestone = [string]$PlanItem.milestone
+        $changed += 'milestone'
+    }
+    if ($changed.Count -eq 0)
+    {
+        return $null
+    }
+    return [pscustomobject]@{
+        body = $expected + $rest
+        setMilestone = $setMilestone
+        changed = @($changed)
+    }
 }
 
 function Join-MarkdownRow

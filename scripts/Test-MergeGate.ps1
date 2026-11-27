@@ -19,7 +19,9 @@ and prints one JSON object with each condition, whether it passes, and why:
                other than the author approves, with no request for changes
                after it. With one collaborator: the most recent reviewer
                report posted as a comment is for a commit of this pull
-               request and ends with "Result: clean".
+               request, has the form the reviewer agent writes, and whose
+               result line is "Result: clean". A report that was summarized
+               or rearranged is refused.
 
 "pass" is true only when every condition passes. The script never merges: the
 task-merge skill asks the developer and runs the merge.

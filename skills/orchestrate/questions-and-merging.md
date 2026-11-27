@@ -64,9 +64,15 @@ Use these two instructions in the brief template:
   after the branch is up to date and its checks pass: that keeps it to one
   question per pull request.
 - Never tell a sub-session that the developer approved a merge.
+- When the gate's approval condition fails because of the reviewer report's
+  text, such as a report that was summarized or has a line moved, ask the
+  sub-session to run the reviewer again and to post the new report
+  unchanged. Never ask a session to edit, reword, or repost a report so that
+  it passes: the report is the reviewer's, word for word, and a changed one
+  is not a review.
 - After each merge, the skill confirms that the issues are closed and their
-  Project status is done. Do not skip that step: the Project does not always
-  move an item when its issue closes.
+  Project status is done. Do not skip that step: after a squash merge the
+  Project usually leaves the item in progress although its issue closed.
 
 ## Several ready pull requests
 
@@ -88,6 +94,19 @@ A sub-session's worktree and local branch stay until the developer agrees to
 remove them. `/heavyflow:task-merge` merges without deleting the local
 branch when another worktree has it checked out, and reports the worktree
 and the branch it left.
+
+When the developer agrees to remove them:
+
+- On Windows a worktree's folder cannot be deleted while its session still
+  has it open: `git worktree remove` then unregisters the worktree and fails
+  on the folder with "Permission denied". Archive or close the finished
+  session first, with the developer's yes, and remove the worktree after
+  that.
+- A session that the app started may have a second branch that the app
+  created for it, beside the task branch. Once the task branch is merged and
+  that branch has no commits of its own
+  (`git log <base branch>..<branch> --oneline` prints nothing), list it with
+  the task branch when you ask about deleting branches.
 
 ## When the developer answers elsewhere
 

@@ -365,6 +365,47 @@ try
         $wrong = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-AdoptFile', (New-TextFile '[ { "id": "Z9", "issue": 6 } ]'), '-DryRun')
         Assert-Equal 1 $wrong.ExitCode 'an ID that is not in the tracker is refused'
         Assert-Contains @($wrong.Output) "the adopt file: 'Z9' is not a tracker item" 'the reason'
+        Assert-Contains @($wrong.Output) 'Nothing was changed. Fix the adopt file and run again.' 'the message names the adopt file'
+    }
+
+    Test-Case 'Items: a synced row is not ready until it is on the base branch' {
+        $report = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A4')).Output | ConvertFrom-Json
+        Assert-True (-not $report.items[0].ready) 'A4, whose row is only in the working tree'
+        Assert-Contains @($report.items[0].reasons) 'its tracker row is not on main yet; merge the tracker change first' 'the reason'
+        $first = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A2')).Output | ConvertFrom-Json
+        Assert-True (@($first.items[0].reasons) -notcontains 'its tracker row is not on main yet; merge the tracker change first') 'A2 is on the base branch'
+        $all = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-All')).Output | ConvertFrom-Json
+        Assert-Equal $all.summary.done $all.notListed.done 'the done items that are not listed are counted'
+        Assert-Equal 0 @($all.items | Where-Object { $_.state -eq 'done' }).Count 'and are not in the list'
+        $withDone = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-All', '-IncludeDone')).Output | ConvertFrom-Json
+        Assert-Equal 0 $withDone.notListed.done 'with -IncludeDone nothing is left out'
+    }
+
+    Test-Case 'Sync: an issue follows its tracker row when the row changes' {
+        $trackerPath = Join-Path (Join-Path $project 'Documentation') 'ImplementationTracker.md'
+        $text = [System.IO.File]::ReadAllText($trackerPath)
+        $row = @($text -split "`n" | Where-Object { $_.StartsWith('| A4 |') })[0]
+        Assert-Contains @($row) '| A2 | [Greetings](Greetings.md) |' 'the row before the change'
+        $changed = $row.Replace('| A2 | [Greetings](Greetings.md) |', '| A1, A2 | [Greetings](Greetings.md#agreed-decisions) |')
+        [System.IO.File]::WriteAllText($trackerPath, $text.Replace($row, $changed), $utf8)
+
+        $dryRun = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-DryRun')
+        Assert-Equal 0 $dryRun.ExitCode "dry run exit code ($($dryRun.Output))"
+        Assert-Contains @($dryRun.Output) 'Would update issue #6 (A4) to match its tracker row: dependencies, reference' 'dry run line'
+        Assert-Contains @($dryRun.Output) '1 issue(s) to update.' 'dry run total'
+        $before = @((Get-State).issues | Where-Object { $_.number -eq 6 })[0].body
+        Assert-Contains @($before) 'Depends on: #2' 'the dry run changed nothing'
+
+        $run = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1'
+        Assert-Equal 0 $run.ExitCode "exit code ($($run.Output))"
+        Assert-Contains @($run.Output) 'Updated #6 A4 to match its tracker row: dependencies, reference' 'updated line'
+        $body = [string](@((Get-State).issues | Where-Object { $_.number -eq 6 })[0].body)
+        Assert-Contains @($body) 'Depends on: #1, #2' 'the new dependencies'
+        Assert-Contains @($body) 'Greetings.md#agreed-decisions' 'the new reference'
+        Assert-Contains @($body) 'The greeting says good morning at night.' 'the text below the tracker lines is kept'
+
+        $again = Invoke-Plugin 'scripts/Sync-TrackerIssues.ps1' @('-DryRun')
+        Assert-True ($again.Output -notmatch 'update') 'a second run finds nothing to update'
     }
 }
 finally

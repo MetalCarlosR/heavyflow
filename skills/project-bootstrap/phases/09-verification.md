@@ -34,7 +34,13 @@ completed.
 5. **Hook.** If the hook was installed, run its test:
    `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/Test-ProtectPaths.ps1`.
 6. **Validation commands.** Run each command in `validation.commands` once,
-   if the environment allows, and report the result.
+   with the tool its `shell` names, if the environment allows, and report
+   the result.
+7. **Documents that must agree.** Read the roadmap, the milestone plan, and
+   the orchestrator guide side by side for what they say about order and
+   about running items in parallel, and the project tracker and the agent
+   tooling guide for what they say the heavyflow commands do. Report every
+   place where two of them disagree; the developer decides which is right.
 
 ## Report
 

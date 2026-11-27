@@ -46,8 +46,12 @@ run, say so and stop: do not replace it with commands of your own.
 ## 2. Validate
 
 1. Run every command in `config.validation.commands`, in order, from the
-   repository root. Each one must succeed. A command that starts a
-   PowerShell script is run with the Bash tool, like the heavyflow scripts.
+   repository root. Each one must succeed. Each entry has a `run` text and a
+   `shell`, and the shell says which tool runs it: `powershell` is the
+   PowerShell tool, `bash` is the Bash tool. Use the tool the entry names.
+   Build tools for Windows need the Windows PATH; in the Bash tool, Git's
+   own `link.exe`, `find.exe`, and `sort.exe` come first, and a build can
+   fail there with errors that look like faults in the code.
 2. If one fails, fix the cause and run it again, or stop and report. Never
    mark a pull request ready with a failing command, and never weaken a
    command or a test to make it pass.
@@ -80,27 +84,57 @@ run, say so and stop: do not replace it with commands of your own.
 2. Commit outstanding work. Subjects start with `<ID>: ` for tracker work
    and have no prefix otherwise; they are at most 72 characters and
    imperative. End each message with the agent's `Co-Authored-By` line.
-3. Run the `heavyflow:reviewer` agent on this branch, once, with the model
-   and effort in `config.models.reviewer`. Fix every `blocking` finding and
-   commit. Only if there were blocking findings, run the reviewer once more;
-   if it still reports one, stop and tell the developer. Do not ask the
-   developer about anything else in this step.
+3. Run the `heavyflow:reviewer` agent on this branch, once. Pass the model
+   in `config.models.reviewer.model` when you start it, and its effort where
+   the environment lets you set one: the agent's own default is not the
+   project's choice. Its report's first line names the model it ran on; if
+   that is not the configured one, say so in your report.
+
+   The environment may start the agent in the background whatever you ask.
+   The review is part of this task either way: wait for the report, and do
+   not report the task as finished, mark the pull request ready, or ask
+   anything until it is back. If your turn has to end while the reviewer
+   runs, make `Waiting for the reviewer; nothing to review yet.` the first
+   line of that message and add nothing else, so that whoever reads it knows
+   it is not a result. Go on from here when the report arrives.
+
+   Fix every `blocking` finding and commit. Only if there were blocking
+   findings, run the reviewer once more; if it still reports one, stop and
+   tell the developer. Do not ask the developer about anything else in this
+   step.
 4. Update the pull request body (`gh pr edit <number> --body-file <file>`):
    tick every objective that is done (`- [x]`), leave the others unchecked
    with a word on why, and add every `major` and `minor` finding as an
    unchecked follow-up item, so the developer can choose which to do. Fix a
    finding right away only when it is a quick, local correction.
-5. Keep the final report text exactly as the reviewer produced it.
+5. Save the final report to a file outside the repository, exactly as the
+   reviewer produced it: every line from its `Reviewed` line through its
+   `Result:` line, in the same order. Do not summarize it, shorten it,
+   reword it, move a line, or add a note, also not to say what you fixed
+   afterwards. Leave out anything the reviewer wrote after its `Result:`
+   line. The merge gate reads the report's whole form and refuses one that
+   was changed.
 
 ## 5. Ready the pull request
 
 1. `git push`, without asking.
 2. `gh pr ready <number>`
-3. Post the final reviewer report as a comment, through a file:
-   `gh pr comment <number> --body-file <file>`. Its first line names the
-   reviewed commit; `/heavyflow:task-merge` relies on that line and on the
-   `Result:` line.
-4. List the collaborators:
+3. Post the file with the final reviewer report as a comment:
+   `gh pr comment <number> --body-file <file>`. Post that file and nothing
+   else in the comment.
+4. Confirm that the gate accepts the report:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Test-MergeGate.ps1" -PullRequest <number>
+   ```
+
+   Look only at the condition named `approval`; the checks may still be
+   running. If its detail says the report is not as the reviewer writes it,
+   run the reviewer again and post the new report unchanged. Never edit a
+   posted report, and never post a corrected copy of one. With two or more
+   collaborators the approval is the other developer's review, and this
+   step is skipped.
+5. List the collaborators:
    `gh api repos/<owner>/<name>/collaborators --jq ".[].login"`. If there are
    two or more, request review from the one who is not the author:
    `gh pr edit <number> --add-reviewer <login>`.

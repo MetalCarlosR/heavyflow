@@ -12,6 +12,9 @@ For each row of the project's trackers:
   - an issue that is not on the Project is added to it, with its Status,
     System, and Tracker ID fields set;
   - an item whose tracker says Done gets its new issue closed;
+  - an open issue whose tracker row changed its milestone, dependencies, or
+    reference gets its tracker lines and milestone brought up to date; text
+    below those lines stays;
   - the tracker row gets the link to its issue. A table that still has a
     Status column, from before its items were issues, has that column turned
     into the Issue column.
@@ -171,8 +174,56 @@ try
         {
             Write-Output "heavyflow: $problem"
         }
-        Write-Output 'Nothing was changed. Fix the tracker and run again.'
+        # Say which of the two inputs has to be corrected.
+        $aboutAdoption = @($planProblems | Where-Object { $_ -match '(the adopt file:|is to adopt #)' })
+        $toFix = 'the tracker'
+        if ($aboutAdoption.Count -eq $planProblems.Count)
+        {
+            $toFix = 'the adopt file'
+        }
+        elseif ($aboutAdoption.Count -gt 0)
+        {
+            $toFix = 'the tracker and the adopt file'
+        }
+        Write-Output "Nothing was changed. Fix $toFix and run again."
         exit 1
+    }
+
+    # Existing issues whose tracker row changed since they were written.
+    $numberById = @{}
+    foreach ($entry in $plan)
+    {
+        if ($null -ne $entry.issueNumber)
+        {
+            $numberById[$entry.id] = [int]$entry.issueNumber
+        }
+    }
+    $refreshById = @{}
+    foreach ($entry in @($plan | Where-Object { (@('none', 'link') -contains $_.action) -and (-not $_.writeDependencies) }))
+    {
+        $dependsText = 'none'
+        $numbers = @()
+        foreach ($dependency in @($entry.dependsOn))
+        {
+            if ($numberById.ContainsKey($dependency))
+            {
+                $numbers += '#' + $numberById[$dependency]
+            }
+            else
+            {
+                # The dependency gets its issue in this run.
+                $dependsText = ''
+            }
+        }
+        if (($dependsText -ne '') -and ($numbers.Count -gt 0))
+        {
+            $dependsText = $numbers -join ', '
+        }
+        $refresh = Get-IssueRefresh -Config $config -PlanItem $entry -DependsOnText $dependsText
+        if ($null -ne $refresh)
+        {
+            $refreshById[$entry.id] = $refresh
+        }
     }
 
     $toCreate = @($plan | Where-Object { $_.action -eq 'create' })
@@ -218,6 +269,14 @@ try
             {
                 Write-Output "Would close issue #$($entry.issueNumber) ($($entry.id)), which the tracker marks as done"
             }
+            if ($refreshById.ContainsKey($entry.id))
+            {
+                Write-Output "Would update issue #$($entry.issueNumber) ($($entry.id)) to match its tracker row: $($refreshById[$entry.id].changed -join ', ')"
+            }
+        }
+        if ($refreshById.Count -gt 0)
+        {
+            Write-Output "$($refreshById.Count) issue(s) to update."
         }
         if ($toAdopt.Count -gt 0)
         {
@@ -317,6 +376,29 @@ try
         }
     }
 
+    # 2b. Existing issues whose tracker row changed. A dependency that got
+    #     its issue in this run has its number only now.
+    foreach ($entry in @($plan | Where-Object { $refreshById.ContainsKey($_.id) }))
+    {
+        $dependsText = 'none'
+        if (@($entry.dependsOn).Count -gt 0)
+        {
+            $dependsText = (@($entry.dependsOn | ForEach-Object { '#' + $links[$_].number })) -join ', '
+        }
+        $refresh = Get-IssueRefresh -Config $config -PlanItem $entry -DependsOnText $dependsText
+        if ($null -eq $refresh)
+        {
+            continue
+        }
+        $arguments = @('issue', 'edit', [string]$entry.issueNumber, '--repo', $repository, '--body-file', (New-TemporaryTextFile $refresh.body))
+        if ($refresh.setMilestone)
+        {
+            $arguments += @('--milestone', $refresh.setMilestone)
+        }
+        [void](Invoke-GhText -Arguments $arguments)
+        Write-Output "Updated #$($entry.issueNumber) $($entry.id) to match its tracker row: $($refresh.changed -join ', ')"
+    }
+
     # 3. Project items and their fields.
     foreach ($entry in $toAdd)
     {
@@ -377,6 +459,10 @@ try
     if ($toAdopt.Count -gt 0)
     {
         Write-Output "$($toAdopt.Count) existing issue(s) adopted."
+    }
+    if ($refreshById.Count -gt 0)
+    {
+        Write-Output "$($refreshById.Count) issue(s) updated."
     }
     Write-Output "$($toCreate.Count) issue(s) created, $($toLink.Count) linked, $($toAdd.Count) added to Project $projectNumber, $($unchanged.Count) item(s) were already in place."
     exit 0

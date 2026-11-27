@@ -42,8 +42,9 @@ would not check everything it checks.
 
 If `items[0].ready` is false, print every entry of `items[0].reasons`, one
 per line, and stop. Change nothing. Do not work around a reason: an item
-that is assigned, covered by a pull request, or waiting for a dependency or
-a decision is not yours to start.
+that is assigned, covered by a pull request, waiting for a dependency or a
+decision, or whose tracker row is not on the base branch yet is not yours
+to start.
 
 ## 3. Plan the branch
 

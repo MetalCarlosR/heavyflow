@@ -4,8 +4,10 @@
 and commands from the developer's answers and from what the repository
 already has. Write only commands that were run and worked, or mark them as
 not yet verified. The commands under "Build and test" must be the same as
-validation.commands in .claude/heavyflow.json. Delete every comment like
-this one. -->
+validation.commands in .claude/heavyflow.json, and the JSON example must show
+the project's own entries. If the project has nothing to build yet, say so,
+keep the example, and say that the first item that adds a build adds its
+commands in that form. Delete every comment like this one. -->
 
 **Status:** Current guide, created <YYYY-MM-DD>.
 **Scope:** The tools a developer needs, how to build and test, and how the
@@ -27,7 +29,24 @@ GitHub CLI and the heavyflow plugin are set up.
 ```
 
 `/heavyflow:task-finish` runs exactly these commands before it marks a pull
-request ready.
+request ready. It reads them from `validation.commands` in
+`.claude/heavyflow.json`, where each entry has a name and the command:
+
+```json
+"validation": {
+  "commands": [
+    { "name": "Build", "run": "<build command>" },
+    { "name": "Test", "run": "<test command>" }
+  ]
+}
+```
+
+Agents run each command with the PowerShell tool, which has the Windows
+PATH. In the Bash tool, Git's own `link.exe`, `find.exe`, and `sort.exe`
+come before the Windows ones, and a build can fail there for that reason
+alone. An entry can name its tool with `"shell": "powershell"` or
+`"shell": "bash"`; a command that starts a PowerShell script uses `bash`
+unless it says otherwise.
 
 ## GitHub CLI
 

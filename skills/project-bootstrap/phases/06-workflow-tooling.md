@@ -17,6 +17,13 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    glance, the document map with every decision document, the critical path
    between systems, what must not run in parallel, and the table of models
    and effort from the config's `models`.
+
+   What may run in parallel is said in one place, the orchestrator guide.
+   If the roadmap or the milestone plan from phase 5 says that items run in
+   parallel, check each such pair against this guide's rule: items that
+   change the same files do not run in parallel. Where they disagree,
+   correct the plan with the developer now; do not leave two documents that
+   say different things.
 3. **Review focus (optional).** Ask whether the project has rules that
    matter in review and that no script checks. If so, write them from the
    agreed decisions and set `documents.reviewFocus` in the config.
@@ -33,12 +40,14 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
 5. **Settings.** Write `.claude/settings.json` from
    `<plugin>/templates/claude/settings.json`:
    - replace `<owner>`, `<repository>`, and `<baseBranch>`;
-   - add an allow rule for each validation command, once as `Bash(...)` and
-     once as `PowerShell(...)`, ending in ` *`. For a command that starts a
-     PowerShell script, only the `Bash(...)` rule has an effect: the
-     PowerShell tool asks every time a script is started, whatever the rules
-     say, which is also why the template allows the heavyflow scripts for the
-     Bash tool only;
+   - add an allow rule for each validation command, for the tool its `shell`
+     names in the output of `Get-WorkflowConfig.ps1`: `PowerShell(...)` for
+     `powershell`, `Bash(...)` for `bash`, ending in ` *`. Do not add a rule
+     for the other tool: it would allow a command where it is known to fail.
+     A command that starts a PowerShell script has the shell `bash`, because
+     the PowerShell tool asks every time a script is started, whatever the
+     rules say; that is also why the template allows the heavyflow scripts
+     for the Bash tool only;
    - remove the `hooks` block if no hook was installed;
    - if the project already has a `.claude/settings.json`, merge into it and
      show the developer the result; do not replace their rules.

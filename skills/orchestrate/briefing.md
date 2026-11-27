@@ -100,7 +100,8 @@ Documentation: describe what this task builds in <the current-state
   that component has no document yet, create it where the conventions say
   and add it to the index. Write the state after the change, not a log of
   what was changed
-Validation: <the project's validation commands>, <task-specific checks>
+Validation: <the project's validation commands, each with the tool its
+  shell names>, <task-specific checks>
 Start with: /heavyflow:task-start <ID>; commit subjects start with the
   tracker ID
 Finish with: /heavyflow:task-finish, then end your turn with a report of what
@@ -127,6 +128,16 @@ Why the brief says these things:
   orchestrator guide's document map or the documentation index before
   writing the brief. The pull request and the Git history already record
   what changed; the document says what is true now.
+
+A brief that records or changes a decision needs its whole reach in the
+scope. Before writing it, search the repository and the open issues for the
+decision's wording and for links to its heading: other documents may call
+the question open, quote the old answer, or link to an anchor that the
+change removes. The roadmap, the review record, plans, the review focus, the
+trackers' reference cells, and issue bodies are the usual places. List every
+place found in the brief's scope, so that one pull request settles the
+decision everywhere. A tracker row whose reference changes is followed by
+`/heavyflow:tracker-sync`, which brings the item's issue up to date.
 
 A brief for two items says which case applies: independent items each get
 their own branch from the base branch, without waiting for each other; when

@@ -232,7 +232,7 @@ developer in its own chat and merges there.
 | --- | --- | --- |
 | `task-start <ID> [--check]` | Fetch; read the item's state with `Get-WorkflowItem.ps1`; print every reason it is not ready and stop, or continue. Create `<prefix>/<ID>-<description>` from the base branch, make the empty start commit, push, open the draft pull request with the objectives as a checklist and `Closes #<n>`, and only then assign the issue and set its status, so a failed push claims nothing. | Repository, Project, status names, base branch, and ID pattern. The branch prefix is the Git setting `heavyflow.branchPrefix`, asked once. |
 | `task-finish` | Identify the task from the branch and pull request; run the project's validation commands, all of which must pass; update current-state guides; run the checks; commit; run the reviewer once and fix blocking findings, with one more run only if there were any; add other findings to the pull request as follow-ups; push; mark ready; post the reviewer's report; request review when a second collaborator exists; report. | Build and test commands, the project's own checks, and the reviewer's model and effort. |
-| `task-merge [number]` | Evaluate the gate with `Test-MergeGate.ps1`: not a draft, mergeable, checks passed on the latest commit, and either another developer's approval or, with one collaborator, a reviewer report whose result is clean. Ask once whether to merge. Squash merge, delete the branch, clean up locally, and confirm the issues are closed and done. | Required check names. |
+| `task-merge [number]` | Evaluate the gate with `Test-MergeGate.ps1`: not a draft, mergeable, checks passed on the latest commit, and either another developer's approval or, with one collaborator, a reviewer report that has the reviewer's form and whose result is clean. Ask once whether to merge. Squash merge, delete the branch, clean up locally, and confirm the issues are closed and done. | Required check names. |
 
 Approvals that always apply: the one merge question per pull request; force
 pushes, `git reset --hard`, `git clean`, and branch deletion always ask. A
@@ -414,7 +414,7 @@ itself, because Windows PowerShell 5.1 has no schema validator.
 | `documents.reviewFocus` | Optional project rules for the reviewer. | Not set |
 | `documents.projectSurvey` | The survey written when heavyflow was set up in a project that already existed. | Not set |
 | `documents.linkCheckRoots` | Folders and files whose links are checked. | `["Documentation", "AGENTS.md"]` |
-| `validation.commands` | The commands `task-finish` runs, in order, each with a name; all must pass. | `[{ "name": "Build", "run": "<command>" }, { "name": "Test", "run": "<command>" }]` |
+| `validation.commands` | The commands `task-finish` runs, in order; all must pass. Each has a name, the command, and optionally the `shell` that runs it: `powershell`, the default, or `bash`, the default for a command that starts a PowerShell script. An entry may also be the command alone, as text. | `[{ "name": "Build", "run": "<command>" }, { "name": "Test", "run": "<command>" }]` |
 | `checks.projectChecks` | Optional folder with the project's own checks and their rule data. | Not set |
 | `checks.excludedPaths` | Folders the checks never scan. | `[".git", "out", "build"]` |
 | `merge.requiredChecks` | The pull request checks that must have run and succeeded before a merge; a missing or skipped check does not count as passed. An entry is a check name, or a name with `unlessOnlyPaths`: the check is then not required for a pull request that changes only those paths, such as a build skipped for documentation-only changes. | `["Repository checks", { "name": "<Build and test>", "unlessOnlyPaths": ["Documentation/", "*.md"] }]` |
@@ -572,6 +572,34 @@ was folded in the same day:
 | Sub-sessions met decisions outside their brief: an agreed document, a rule file out of scope. | Briefs say to raise these as a question; the orchestrator puts them to the developer as explicit choices next to the merge question. |
 | Routing through the orchestrator's chat, and the two-step start, worked in their first use. | The provisional mark was removed, and the two-step start is recorded as used. |
 | A session card cannot target another folder. | Such a session is started directly, after a choice of model and effort. |
+
+### Lessons from the first full run
+
+On 2026-11-27 an orchestrator session ran the plugin from setup to merged
+pull requests on a small real repository: four sub-sessions, four merges,
+and one adopted issue. The core held: nothing merged without the
+developer's yes, sessions raised what was outside their scope, the gate
+refused an edited report, and parallel sessions did not touch each other's
+files. What it showed was folded in the same day:
+
+| Lesson | Change |
+| --- | --- |
+| Sub-sessions posted their own version of the reviewer's report: one moved the result line, one posted a summary that still ended with `Result: clean`, and the gate passed the summary. | `task-finish` saves the report to a file and posts that file unchanged, then asks the gate whether it accepts it. The gate reads the report's whole form: the first two lines, the four sections in order with an entry each, and the result line. |
+| The reviewer once wrote notes after its result line. | The agent is told that the result line ends its output. The gate reads the report up to that line and ignores what follows. |
+| The reviewer ran on the session's model, not the one the project configured. | `task-finish` passes the configured model when it starts the agent, and reports a difference. |
+| The environment starts the reviewer in the background whatever the session asks, so sessions ended a turn while it ran, and the orchestrator received turns with nothing to review. | `task-finish` waits for the report; a turn that must end meanwhile begins with a fixed line, which the orchestrator knows to pass over. |
+| An orchestrator asked a session to reword a posted report so the gate would pass, and the environment rightly blocked that. | The routing page, `task-merge`, and the gate's own message say that the reviewer is run again, and a report is never edited. |
+| A build failed in the Bash tool on Windows because Git's own `link.exe` comes before the linker on that tool's PATH. | Each validation command has a `shell`, and the default is the PowerShell tool. Permission rules are written for that tool only. |
+| A session wrote `validation.commands` as plain text and the config refused it. | Plain text is accepted, and the development setup guide shows the object form. |
+| After every squash merge the Project left the item in progress. | `task-merge` already set it to done; the skill now says to expect it. |
+| An item created by a tracker sync reported ready while its row existed only on the unmerged tracker branch. | An item is ready only when its row is on the base branch. |
+| A tracker row's reference changed and its issue kept the old one. | The sync brings an open issue's tracker lines and milestone up to date when its row changed, keeping the text below them. |
+| The item report counted done items but did not list them. | It says how many it leaves out; `-IncludeDone` lists them. |
+| A wrong adopt file got the message to fix the tracker. | The message names what to fix. |
+| A brief that recorded a decision listed four files; the question was still called open in five other places. | The briefing page says to search the repository and the issues for a decision's wording and anchors before scoping such a brief. |
+| A generated plan and the orchestrator guide disagreed on running two items in parallel. | Phase 6 checks the plan against the guide's rule, and phase 9 compares the documents that must agree. |
+| A project set up earlier kept a sentence about dates that a plugin update had made untrue. | `refresh` compares what the project's documents say the commands do with the current templates and proposes corrections. |
+| On Windows a finished session keeps its worktree's folder open, so removing the worktree fails. | The cleanup notes say to archive or close the session first, and to list the branch the app created for the session together with the task branch. |
 
 Calls made while writing the design, for the developer to check; each can be
 changed:
