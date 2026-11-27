@@ -32,6 +32,13 @@ First version.
   item's dates and whether it is overdue, and the orchestrator reports
   overdue items and prefers earlier target dates. `task-start` sets an
   item's start date to the day it is claimed, when it has none.
+- A project that already has code: phase 0 of the bootstrap reads its
+  documentation and, by the developer's choice, its code or their
+  explanation, and writes a project survey and a gap report. Later phases
+  record what the code already decided as built, and
+  `Sync-TrackerIssues.ps1 -AdoptFile` turns existing issues into tracker
+  items instead of creating new ones. `/heavyflow:project-bootstrap status`
+  and `Get-SetupStatus.ps1` report what a setup has and what it lacks.
 
 Not yet verified against GitHub itself: creating issues and a Project,
 setting item dates, the merge, the merge gate with real checks, the Project

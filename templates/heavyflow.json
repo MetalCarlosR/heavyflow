@@ -49,6 +49,7 @@
       "Documentation/TeamWorkflow.md"
     ],
     "reviewFocus": "",
+    "projectSurvey": "",
     "linkCheckRoots": ["Documentation", "AGENTS.md"]
   },
   "validation": {

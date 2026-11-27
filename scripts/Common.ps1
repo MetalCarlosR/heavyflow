@@ -143,6 +143,7 @@ function Get-HeavyflowDefault
     "orchestratorGuide": "{root}/OrchestratorGuide.md",
     "reviewAgainst": ["AGENTS.md", "{root}/Conventions.md", "{root}/TeamWorkflow.md"],
     "reviewFocus": "",
+    "projectSurvey": "",
     "linkCheckRoots": ["{root}", "AGENTS.md"]
   },
   "validation": { "commands": [] },

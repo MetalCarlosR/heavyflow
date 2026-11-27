@@ -78,6 +78,7 @@ heavyflow/                          the repository; the local folder may keep it
 ├── skills/
 │   ├── project-bootstrap/
 │   │   ├── SKILL.md                phase list, rules, resume logic
+│   │   ├── existing-project.md     understanding a project that exists
 │   │   └── phases/                 one file per phase, read when reached
 │   ├── orchestrate/
 │   │   ├── SKILL.md                role, rules, session procedure, limits
@@ -93,6 +94,8 @@ heavyflow/                          the repository; the local folder may keep it
 ├── scripts/                        run from the plugin by the skills
 │   ├── Common.ps1                  config, tracker parsing, GitHub helpers
 │   ├── SetupCommon.ps1             planning and text helpers of the setup scripts
+│   ├── SetupStatus.ps1             the file survey and the state of each phase
+│   ├── Get-SetupStatus.ps1
 │   ├── Get-WorkflowConfig.ps1
 │   ├── Get-WorkflowItem.ps1
 │   ├── Test-MergeGate.ps1
@@ -130,7 +133,7 @@ that Claude Code defines (`skills`, `agents`) keep their own spelling.
 
 | Skill | Typed as | Purpose | Trigger |
 | --- | --- | --- | --- |
-| `project-bootstrap` | `/heavyflow:project-bootstrap [phase]` | Walks the setup phases, with a confirmation point after each. | The developer asks to set up a project with this workflow, or to continue a setup already begun. |
+| `project-bootstrap` | `/heavyflow:project-bootstrap [phase or status]` | Walks the setup phases, with a confirmation point after each, for a new project or one that already has code. `status` reports what is in place and what is missing. | The developer asks to set up a project with this workflow, to continue a setup already begun, or what a setup still lacks. |
 | `orchestrate` | `/heavyflow:orchestrate` | Makes the session the project's orchestrator: it reports state, chooses ready work, proposes sub-sessions, reviews their results, and reports to the developer. | A session is started as the orchestrator. |
 | `task-start` | `/heavyflow:task-start <ID> [--check]` | Claims a tracker item, sets up its branch and draft pull request, and sets its start date to today when it has none. | Starting work on a tracker item; a brief says "Start with". |
 | `task-finish` | `/heavyflow:task-finish` | Validates, documents, checks, reviews once, and marks the pull request ready. | The implementation on a task branch is complete. |
@@ -150,9 +153,24 @@ file, so a setup can continue in a later session. Each phase first looks at
 what the project already has and offers to keep, adapt, or skip it, so the
 skill also serves a project that already has documents or issues.
 
+For a project that already has code, phase 0 first understands it. It reads
+the documentation, the build files, and the recent history. Where that
+leaves the project unexplained, the developer chooses how the rest is
+learned: a full read of the code, whose size is stated first and which
+sub-agents do where the environment has them; their own explanation; or
+both. The result is a survey document, which later sessions read, and a gap
+report per phase. The later phases then follow the rules in
+`existing-project.md`: what the code already decided is recorded as built
+and confirmed, not decided again; the tracker lists work still to do; and
+existing issues are adopted rather than created again.
+
+`/heavyflow:project-bootstrap status` gives the same per-phase report at any
+time, from `Get-SetupStatus.ps1`, the checks, and the dry runs of the two
+setup scripts. It changes nothing.
+
 | # | Phase | Produces | Confirmation |
 | --- | --- | --- | --- |
-| 0 | **Preflight** | Checks Git, the GitHub CLI, and that the developer is signed in with the `project` scope. Asks the developer to choose the models and the effort range for this project, with the standard as the default. Writes the config skeleton and the branch prefix. | The phase plan, the models, and the effort range. |
+| 0 | **Preflight** | Checks Git, the GitHub CLI, and that the developer is signed in with the `project` scope. Surveys the repository, and for one that already has code writes the project survey. Asks the developer to choose the models and the effort range for this project, with the standard as the default. Writes the config skeleton and the branch prefix. | The survey, the phase plan, the models, and the effort range. |
 | 1 | **Charter** | `AGENTS.md` from an interview, and `CLAUDE.md` that includes it. | The charter text. |
 | 2 | **Conventions and documentation base** | The documentation index, the conventions, and the development setup guide. | The conventions. |
 | 3 | **Architecture and decisions** | One decision document per topic, each with a status, a date, a scope, and agreed decisions kept apart from proposals. | The list of documents and each one's status. |
@@ -283,8 +301,9 @@ dry run that the developer approved.
 | `Get-WorkflowConfig.ps1` | Reads | Finds the repository root, also from a worktree, reads `.claude/heavyflow.json`, applies defaults, validates, and prints the result as JSON. |
 | `Get-WorkflowItem.ps1 -Id <ID>` or `-All` | Reads | Prints an item's issue, assignees, milestone, dependencies and their states, Project status, start and target dates, whether it is overdue, open pull requests, whether it is ready, every reason it is not, and the identifiers a status or date change needs. `-All` lists every item, for the orchestrator. |
 | `Test-MergeGate.ps1 -PullRequest <n>` | Reads | Prints each gate condition with pass or fail and the reason. |
+| `Get-SetupStatus.ps1 [-NoSurvey]` | Reads | Prints a survey of the repository's files, with the documentation, the build files, and a rough size of the code, and for each setup phase what exists, what is missing, and its state. Does not contact GitHub. Works on a project without a config. |
 | `Initialize-GitHubProject.ps1 [-DryRun]` | Writes | Creates the milestones and the Project, links it to the repository, sets the Status options, and adds the System, Tracker ID, Start date, and Target date fields. Safe to run again. |
-| `Sync-TrackerIssues.ps1 [-DryRun]` | Writes | Creates an issue for every tracker row that has none, with its milestone and `Depends on:` line, adds it to the Project with its fields, and reports the issue numbers to write into the tracker. |
+| `Sync-TrackerIssues.ps1 [-DryRun]` | Writes | Creates an issue for every tracker row that has none, with its milestone and `Depends on:` line, adds it to the Project with its fields, and reports the issue numbers to write into the tracker. With `-AdoptFile`, the issues it names become the issues of tracker items instead of new ones being created: each keeps its number and text and gets the item's title, milestone, and tracker lines. |
 | `Set-ItemDates.ps1 -PlanFile <file>` or `-Id <ID> -Start <date> -Target <date>`, `[-DryRun]` | Writes | Checks the requested start and target dates of items, prints what would change, and sets them on the Project. An ID without an issue on the Project, a text that is not a date, or a start after its target stops the run with nothing changed. A target after the milestone's due date, before a dependency's target, or in the past is printed as a note. |
 
 The decision logic of the reading scripts takes its GitHub data as an
@@ -393,6 +412,7 @@ itself, because Windows PowerShell 5.1 has no schema validator.
 | `documents.teamWorkflow`, `documents.orchestratorGuide` | Where those two documents are. | Under `documents.root` |
 | `documents.reviewAgainst` | What the reviewer reviews against. | Charter, conventions, team workflow |
 | `documents.reviewFocus` | Optional project rules for the reviewer. | Not set |
+| `documents.projectSurvey` | The survey written when heavyflow was set up in a project that already existed. | Not set |
 | `documents.linkCheckRoots` | Folders and files whose links are checked. | `["Documentation", "AGENTS.md"]` |
 | `validation.commands` | The commands `task-finish` runs, in order, each with a name; all must pass. | `[{ "name": "Build", "run": "<command>" }, { "name": "Test", "run": "<command>" }]` |
 | `checks.projectChecks` | Optional folder with the project's own checks and their rule data. | Not set |
@@ -531,6 +551,7 @@ By the developer on 2026-11-27:
 | **Protective hook** | Installed per project on request, not registered by the plugin. |
 | **Items added after the first conversion** | A sync script that can run again, and a `tracker-sync` skill. Alternative: a one-time conversion, with later items created by hand. |
 | **Example preferences** | Committed as a general example with nothing personal in it. |
+| **A project that already exists** | Phase 0 understands it first: from its documentation, and where that is not enough, by the developer's choice of a full code read, their own explanation, or both. It writes a survey and a gap report. Decisions the code already made are recorded as built and confirmed; existing issues are adopted, which renames them, after a dry run; finished work enters the tracker only where open work depends on it. `status` reports the gaps at any time. |
 | **Item dates** | A `plan-dates` skill proposes start and target dates, mainly the target date as the last day to finish an item, discusses them with the developer, and sets them through `gh` after a dry run. The dates live only on the Project, like status, so no document has to be kept in step. `task-start` sets the start date to the day an item is claimed, when it has none and the target date has not passed, so the roadmap view shows when work really began. Alternative: dates set by hand on the Project. |
 
 ### Lessons from the first batch

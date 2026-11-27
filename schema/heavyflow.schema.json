@@ -97,6 +97,7 @@
           "description": "The documents the reviewer reviews against."
         },
         "reviewFocus": { "type": "string", "description": "Optional document with project rules for the reviewer that no script checks." },
+        "projectSurvey": { "type": "string", "description": "The survey written when heavyflow was set up in a project that already existed. Empty for a project that started with heavyflow." },
         "linkCheckRoots": {
           "type": "array",
           "items": { "type": "string" },

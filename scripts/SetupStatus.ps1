@@ -230,6 +230,11 @@ function Get-SetupStatusReport
     {
         [void]$missing.Add("the config: $($script:HeavyflowConfigFile) does not exist")
     }
+    $surveyPath = [string](Get-PropertyValue $documents 'projectSurvey' '')
+    if ($surveyPath)
+    {
+        [void](Test-SetupDocument $Root $surveyPath 'the project survey' $found $missing)
+    }
     $phases += Add-Phase 0 'Preflight' $found $missing $notes
 
     # 1. Charter.

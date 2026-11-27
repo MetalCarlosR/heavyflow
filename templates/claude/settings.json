@@ -33,6 +33,7 @@
       "Bash(gh api repos/<owner>/<repository>/collaborators *)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Get-WorkflowConfig.ps1*)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Get-WorkflowItem.ps1*)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Get-SetupStatus.ps1*)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Test-MergeGate.ps1*)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Set-ItemDates.ps1* -DryRun)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *checks/Invoke-RepoChecks.ps1*)",

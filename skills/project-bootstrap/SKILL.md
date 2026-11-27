@@ -1,7 +1,7 @@
 ---
 name: project-bootstrap
-description: Use when a project is to be set up with the heavyflow workflow (charter, conventions, decisions, tracker, GitHub issues and Project), when a setup begun earlier is to be continued, or when the files heavyflow generated in a project should be refreshed after a plugin update.
-argument-hint: "[phase number | refresh]"
+description: Use when a project, new or with existing code, is to be set up with the heavyflow workflow (charter, conventions, decisions, tracker, GitHub issues and Project), when a setup begun earlier is to be continued, when the developer asks what a setup still lacks, or when the files heavyflow generated in a project should be refreshed after a plugin update.
+argument-hint: "[phase number | status | refresh]"
 ---
 
 # Set up a project with heavyflow
@@ -15,8 +15,14 @@ never settle an open decision yourself, and never write a decision, a date,
 or a target the developer did not give.
 
 Arguments: `$ARGUMENTS`. A number runs that phase, again if it was already
-done. `refresh` is described under [refresh](#refresh). With no argument,
-continue with the first phase that is not completed.
+done. `status` and `refresh` are described under [status](#status) and
+[refresh](#refresh). With no argument, continue with the first phase that is
+not completed.
+
+The setup works for a new project and for one that already has code or
+documentation. For the second, phase 0 first understands the project and
+writes a survey, and every later phase starts from what exists; the rules
+are in `existing-project.md`.
 
 ## The plugin's files
 
@@ -26,6 +32,7 @@ The plugin folder is `${CLAUDE_PLUGIN_ROOT}`. The phase files call it
 | Path | Content |
 | --- | --- |
 | `<plugin>/skills/project-bootstrap/phases/` | One instruction file per phase |
+| `<plugin>/skills/project-bootstrap/existing-project.md` | Understanding a project that already exists, and the rules that differ for it |
 | `<plugin>/templates/` | The files generated into a project |
 | `<plugin>/scripts/` | Config, item, merge gate, and setup scripts |
 | `<plugin>/checks/Invoke-RepoChecks.ps1` | The repository checks |
@@ -42,10 +49,15 @@ can answer.
 1. Find where the setup stands: `setup.completedPhases` in
    `.claude/heavyflow.json`, if the file exists. Tell the developer which
    phase comes next and what it will produce.
-2. Read that phase's file in full, and only that one, before starting.
+2. Read that phase's file in full, and only that one, before starting. If
+   the config names a survey in `documents.projectSurvey`, the project
+   existed before the setup: also read the survey and the phase's row under
+   "Rules for the later phases" in `existing-project.md`.
 3. Look first at what the project already has of what the phase produces. For
    each existing piece, offer to keep it, adapt it, or replace it. Never
-   overwrite or delete an existing file without the developer's yes.
+   overwrite or delete an existing file without the developer's yes. A phase
+   the project already satisfies is confirmed with the developer, not done
+   again.
 4. Do the phase's steps.
 5. Show what was produced, as a list of files with one line each, and ask the
    developer to confirm. Change what they ask for and ask again.
@@ -95,6 +107,38 @@ A setup can stop after any phase and continue in a later session.
   the end of each file.
 - **Verified or not:** say which commands you ran and what they printed. Do
   not describe a command as working unless it was run.
+
+## Status
+
+`/heavyflow:project-bootstrap status` reports where the setup stands, for a
+project at any point, also one that has never been set up. It changes
+nothing.
+
+1. Run the status script:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Get-SetupStatus.ps1" -NoSurvey
+   ```
+
+2. If the project has a config and trackers, run the checks and note their
+   findings:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
+   ```
+
+3. If the GitHub CLI is signed in and the config names the repository, run
+   the dry runs of `Initialize-GitHubProject.ps1` and
+   `Sync-TrackerIssues.ps1`, which change nothing. They say what GitHub
+   still lacks: milestones, the Project, its fields, and issues. Lines that
+   start with `heavyflow` say why a dry run could not answer yet.
+4. Report one row per phase: its state, what exists, what is missing, and
+   what needs the developer's decision, such as open proposals and items
+   marked `Decision needed`. Then name the next phase and what it will
+   produce.
+
+The script sees whether the pieces exist, not whether their content is
+right; say so when a phase is `unconfirmed`.
 
 ## Refresh
 

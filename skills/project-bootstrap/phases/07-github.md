@@ -63,17 +63,36 @@ gh api -X PATCH repos/<owner>/<name> -F allow_squash_merge=true -F allow_merge_c
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1" -Check TrackerIntegrity
    ```
 
-2. Dry run, and show the developer its output, including how many issues it
-   would create:
+2. **Existing issues.** If the project's survey lists issues with the outcome
+   "Becomes item `<ID>`", those issues are adopted instead of new ones being
+   created. Write them as a JSON file in a temporary folder outside the
+   repository, and add `-AdoptFile "<file>"` to both runs below:
+
+   ```json
+   [
+     { "id": "A3", "issue": 12 },
+     { "id": "B1", "issue": 27 }
+   ]
+   ```
+
+   An adopted issue keeps its number, its comments, and its text. It gets
+   the item's title and milestone, and the tracker lines above its text.
+   Tell the developer that this renames those issues on GitHub.
+3. Dry run, and show the developer its output, including how many issues it
+   would create and which it would adopt:
 
    ```text
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Sync-TrackerIssues.ps1" -DryRun
    ```
 
-3. On their yes, run it again without `-DryRun`. It creates the issues, adds
-   them to the Project, closes the ones the tracker marks as done, and
-   replaces the tracker's Status column with an Issue column.
-4. If it stops part-way, run it again; it does not create an issue twice.
+4. On their yes, run it again without `-DryRun`. It creates the issues,
+   adopts the named ones, adds them to the Project, closes the ones the
+   tracker marks as done, and replaces the tracker's Status column with an
+   Issue column.
+5. If it stops part-way, run it again; it does not create or adopt an issue
+   twice.
+6. Issues the survey marks "Covered by item `<ID>`" are the developer's to
+   close. List them with the item that covers each; do not close them.
 
 ## D. Documents
 

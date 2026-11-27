@@ -49,6 +49,13 @@ script cannot be run, say so and stop: do not create issues by hand instead.
 powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Sync-TrackerIssues.ps1" -DryRun
 ```
 
+If a new row describes work that already has an issue under another title,
+that issue can become the row's issue instead of a new one being created.
+Ask the developer first, since it renames the issue. Then write a JSON file
+in a temporary folder outside the repository, such as
+`[ { "id": "A3", "issue": 12 } ]`, and add `-AdoptFile "<file>"` to the dry
+run and to the real run.
+
 Show the developer the output and ask whether to create these on GitHub.
 Continue only on a clear yes. If the dry run says nothing is to be created,
 linked, or added, report that and stop.

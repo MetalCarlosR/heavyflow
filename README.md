@@ -58,8 +58,9 @@ picked up when `version` in `.claude-plugin/plugin.json` changes; see the
 ## Setting up a project
 
 In the project's folder, run `/heavyflow:project-bootstrap`. It can stop
-after any phase and continue in a later session, and it adopts what the
-project already has.
+after any phase and continue in a later session.
+`/heavyflow:project-bootstrap status` shows at any time what is in place
+and what is still missing, without changing anything.
 
 | # | Phase | Produces |
 | --- | --- | --- |
@@ -73,6 +74,26 @@ project already has.
 | 7 | GitHub | Merge settings, milestones, the Project and its fields, one issue per item |
 | 8 | Project views | Table, board, and roadmap views, created in the browser |
 | 9 | Verification | A report of what is set up |
+
+### A repository that already has code
+
+The same command sets up a project that already exists. Phase 0 then starts
+by understanding it:
+
+- It reads the documentation, the build files, and the recent Git history.
+- If that leaves the project unexplained, it asks you to choose: let it read
+  the whole code, with the size of that read stated first; explain the
+  project yourself in text; or explain first and let it read only the parts
+  that stay unclear.
+- It writes what it learned as a project survey, which you correct, and a
+  gap report: for each phase, what the project already has, what is missing,
+  and what needs your decision.
+
+The later phases then start from what exists. What the code already decided
+is recorded as built for you to confirm, not decided again. The tracker
+lists the work still to do, and finished work only where open work depends
+on it. Issues that already exist can become tracker items and keep their
+number and text, instead of being created again.
 
 The bootstrap never types, reads, or stores a credential; you sign in to the
 GitHub CLI and the browser yourself. Before anything is written to GitHub it
