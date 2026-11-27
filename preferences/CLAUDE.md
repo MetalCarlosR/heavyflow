@@ -43,8 +43,6 @@ from this folder, and the plugin never writes to your user-level file.
 
 ## Questions and merges
 
-Provisional: this way of working is in its first real use.
-
 - I answer in the orchestrator's chat, not in each sub-session's. A
   sub-session ends its turn with its question; the orchestrator asks me and
   sends back my answer in my own words.

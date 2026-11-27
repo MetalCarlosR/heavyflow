@@ -19,6 +19,13 @@ First version.
 - Tests that need no network: fixtures for the checks, tests of the scripts
   on recorded data, tests of the hook, and integration tests against a
   stand-in for the GitHub CLI.
+- Lessons from the first batch of sub-sessions run under an orchestrator:
+  `task-merge` no longer lets `gh` remove a sub-session's worktree and
+  confirms the Project status after every merge; a required check may be
+  exempt for paths such as documentation; briefs tell sub-sessions not to
+  wait for checks, to keep shared edits small, and to raise out-of-scope
+  changes as questions; routing through the orchestrator's chat is no longer
+  marked provisional.
 
 Not yet verified against GitHub itself: creating issues and a Project, the
 merge, the merge gate with real checks, the Project views, and the GitHub

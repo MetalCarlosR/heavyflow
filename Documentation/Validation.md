@@ -106,8 +106,8 @@ merge gate reads.
   browser, was not run at all, and its query for reading the views back is
   unverified.
 - **The `orchestrate` skill.** It was not run in a session: it needs an
-  environment that starts sub-sessions. Its routing of questions and merges
-  through the orchestrator's chat stays provisional.
+  environment that starts sub-sessions, so its routing of questions and
+  merges through the orchestrator's chat was not exercised here.
 - **The `tracker-sync` skill as a session.** Its script was run end to end.
 - **The settings template as a project's settings file.** Its rule form was
   confirmed through the command line of a headless session, not by loading

@@ -82,7 +82,7 @@ heavyflow/                          the repository; the local folder may keep it
 │   ├── orchestrate/
 │   │   ├── SKILL.md                role, rules, session procedure, limits
 │   │   ├── briefing.md             cards, brief template, two-step start
-│   │   └── questions-and-merging.md   provisional; built last
+│   │   └── questions-and-merging.md   routing through the orchestrator's chat
 │   ├── task-start/SKILL.md
 │   ├── task-finish/SKILL.md
 │   ├── task-merge/SKILL.md
@@ -199,9 +199,10 @@ the core of the plugin.
 a sub-session ends its turn with its question, the orchestrator asks the
 developer and sends back the answer in the developer's words, and the
 orchestrator runs `task-merge` on the developer's yes. It was adopted in the
-source project on 2026-11-26 and is in its first real use, so it is kept in
-its own file, `questions-and-merging.md`, marked provisional, built last, and
-switched by one config value. With the switch off, each sub-session asks the
+source project on 2026-11-26 and was built last, as provisional. Its first
+use there, on a batch of sub-sessions on 2026-11-27, worked as described, so
+the provisional mark was removed. It is kept in its own file,
+`questions-and-merging.md`, and switched by one config value. With the switch off, each sub-session asks the
 developer in its own chat and merges there.
 
 ### `task-start`, `task-finish`, `task-merge`
@@ -491,7 +492,7 @@ can become a config value when a collaborator on another system appears.
 Built in small commits, in this order: repository base and manifest; config
 script and schema; checks and their tests; GitHub scripts with tests on
 recorded data; reviewer agent; task skills; templates; bootstrap skill;
-`orchestrate` skill, with the provisional part last; example preferences,
+`orchestrate` skill, with its routing part last; example preferences,
 README, licence, and changelog.
 
 Validation, in a scratch project with a local bare repository as its remote:
@@ -524,6 +525,25 @@ By the developer on 2026-11-27:
 | **Protective hook** | Installed per project on request, not registered by the plugin. |
 | **Items added after the first conversion** | A sync script that can run again, and a `tracker-sync` skill. Alternative: a one-time conversion, with later items created by hand. |
 | **Example preferences** | Committed as a general example with nothing personal in it. |
+
+### Lessons from the first batch
+
+On 2026-11-27 the source project ran its first batch of sub-sessions under
+an orchestrator, after this plugin was built from it. What that batch showed
+was folded in the same day:
+
+| Lesson | Change |
+| --- | --- |
+| Run from the main checkout, `gh pr merge --delete-branch` also tries to remove the worktree that has the branch checked out. | `task-merge` merges without that option when another worktree has the branch, deletes only the remote branch, and leaves the worktree for the developer. |
+| After a merge, an issue closed but its Project item stayed in progress. | `task-merge` confirms the Project status after every merge. |
+| A build check that its workflow skips for documentation-only changes must still be required for every other change; a missing or skipped check has not passed. | An entry of `merge.requiredChecks` may name `unlessOnlyPaths`. |
+| A yes covers a pull request as it stands; after a later push it is asked again. | Stated in `task-merge` and in the routing page: ask once the branch is up to date and its checks pass. |
+| Sub-sessions cannot keep watching a pull request's checks. | Briefs say not to wait; the orchestrator confirms the checks before it asks to merge. |
+| Sibling branches conflict in status paragraphs and shared lists. | Briefs ask for small edits there; the orchestrator merges one at a time, has the next branch merge the base branch in, and may tell the last one to hold its update. |
+| A session with two items. | Independent items get separate branches; when the second builds on the first, the session stops after the first until it is merged. |
+| Sub-sessions met decisions outside their brief: an agreed document, a rule file out of scope. | Briefs say to raise these as a question; the orchestrator puts them to the developer as explicit choices next to the merge question. |
+| Routing through the orchestrator's chat, and the two-step start, worked in their first use. | The provisional mark was removed, and the two-step start is recorded as used. |
+| A session card cannot target another folder. | Such a session is started directly, after a choice of model and effort. |
 
 Calls made while writing the design, for the developer to check; each can be
 changed:
