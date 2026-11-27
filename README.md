@@ -100,6 +100,25 @@ GitHub CLI and the browser yourself. Before anything is written to GitHub it
 shows a dry run and waits for your yes. It does not create a GitHub
 repository.
 
+### More than one developer
+
+The plugin works for one developer and for a team. Bootstrap phase 6 asks
+how your team approves pull requests, and records the answers in
+`.claude/heavyflow.json`:
+
+| Setting | Meaning |
+| --- | --- |
+| `team.developers` | The GitHub logins of the developers. A bot or a reader with access to the repository does not count unless you list it. |
+| `merge.approval` | `reviewer`: the reviewer agent's report approves. `review`: other developers approve on GitHub. `auto`, the default: a review once there are two or more developers. |
+| `merge.approvals` | How many developers must approve. |
+| `merge.requestReview` | Whom `/heavyflow:task-finish` asks for a review: every other developer, nobody, or the logins you list. |
+
+Each developer installs the plugin, signs in to the GitHub CLI, and sets
+their own branch prefix. Issue assignees and the Project's status show who
+has claimed what, and nobody's session starts an item that is someone
+else's. Phase 7 can add a branch protection rule if you want GitHub itself
+to enforce the gate.
+
 ## Working with it
 
 | Command | Use it to |

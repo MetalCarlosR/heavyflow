@@ -58,12 +58,19 @@ First version.
   - briefs that change a decision cover every place that mentions it;
   - `refresh` proposes corrections where a project document describes a
     command that has changed.
+- Teams: `team.developers`, `merge.approval`, `merge.approvals`, and
+  `merge.requestReview` say who the developers are, what approves a pull
+  request, how many approvals it needs, and whom `task-finish` asks for a
+  review. Bootstrap phase 6 asks, and phase 7 offers a branch protection
+  rule. Approvals are counted per developer, and a request for changes by
+  any of them blocks the merge.
 
 First used on a real repository on 2026-11-27, with real GitHub: the setup
 with its Project and views, issues, claiming, finishing, the reviewer, the
 merge gate, squash merges, the start date, and the adoption of an existing
 issue. Not yet verified there: the GitHub action and the pull request
 workflow template, required checks from real workflow runs, target dates set
-by `plan-dates`, and the later phases of setting up a repository that
-already has code. The [validation report](Documentation/Validation.md) says
+by `plan-dates`, the later phases of setting up a repository that already
+has code, approval by other developers' reviews, and the branch protection
+rule. The [validation report](Documentation/Validation.md) says
 what was verified before that first use.

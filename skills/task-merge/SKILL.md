@@ -40,9 +40,12 @@ the gate passes.
 The gate is: the pull request is open, not a draft, and mergeable; every
 check's latest run on the latest commit passed, and the checks the project
 requires ran and succeeded, a missing or skipped one counting as not passed;
-and either another developer approved it or, when the repository has one
-collaborator, the latest reviewer report posted on it has the reviewer's
-form and its result line is `Result: clean`.
+and the approval the project's config asks for. The report's `mode` names
+it: with `review`, other developers approved it, `approvalsRequired` of
+them, and none asks for changes in their latest review; with `reviewer`,
+the latest reviewer report posted on it has the reviewer's form and its
+result line is `Result: clean`. The config's `merge.approval` chooses
+between them, or leaves it to the number of developers.
 
 ## 2. Ask once
 

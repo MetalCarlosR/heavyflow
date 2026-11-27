@@ -3,8 +3,11 @@
 <!-- heavyflow: guidance for the project-bootstrap skill, phase 6. This is
 the method the heavyflow skills carry out, so change a rule here only when
 the developer decides to, and then say which skill behaviour no longer
-matches. Fill in the dates, the base branch, the number of developers, and
-the names of the pull request checks. Delete every comment like this one. -->
+matches. Fill in the dates, the base branch, the developers, and the names
+of the pull request checks. Write the section "Team and merge gate" from
+team.developers and merge.approval, merge.approvals, and merge.requestReview
+in the config, keeping only the form that applies. Delete every comment like
+this one. -->
 
 **Status:** Agreed on <YYYY-MM-DD> and in use.
 **Decision date:** <YYYY-MM-DD>.
@@ -43,7 +46,7 @@ The heavyflow skills carry out these steps in Claude Code.
    [repository checks](RepoChecks.md) and, once, the reviewer agent, fixes
    blocking findings, adds the others to the pull request as follow-ups,
    pushes, marks the pull request ready, posts the reviewer's report as a
-   comment, and requests the other developer's review when there is one.
+   comment, and requests the reviews this project asks for, if any.
 4. **Merge, with `/heavyflow:task-merge`:** once the gate below is met, it
    asks the developer, squash merges, deletes the branch, cleans up locally,
    and confirms the issue is closed and `Done` on the Project.
@@ -69,19 +72,44 @@ Without Claude Code, do the same steps by hand with `git` and `gh`.
 
 ## Merge gate
 
-- **Two or more developers:** another developer approves the pull request on
-  GitHub, and every check passes on its latest commit. An approval stays
-  valid after later pushes, as GitHub does by default.
-- **Solo mode:** while the repository has only one collaborator, GitHub
-  cannot provide an approval, because authors cannot approve their own pull
-  requests. The gate is then a reviewer report posted on the pull request
-  with no `blocking` findings (`Result: clean`), passing checks on the
-  latest commit, and the developer's yes to the merge question. Later
-  commits that only address follow-ups need no new review. The gate for two
-  developers applies automatically once a second collaborator exists.
+**Developers:** <the GitHub logins in `team.developers`>.
+
+<!-- Keep the one approval form this project chose, and delete the others.
+
+Reviewer report (merge.approval "reviewer", or "auto" with one developer):
+
+- **Approval:** a reviewer report posted on the pull request, unchanged,
+  with no `blocking` findings (`Result: clean`). GitHub cannot provide an
+  approval for a single developer, because authors cannot approve their own
+  pull requests. Later commits that only address follow-ups need no new
+  review.
+
+Review by other developers (merge.approval "review", or "auto" with two or
+more developers):
+
+- **Approval:** <n> other developer(s) approve the pull request on GitHub,
+  and none of them asks for changes in their latest review. An approval
+  stays valid after later pushes, as GitHub does by default. The reviewer
+  agent's report is still posted, for the reviewers to read.
+
+With "auto", add: the form follows the number of developers in
+`team.developers`, and changes when a second developer is added there. -->
+
+- **Approval:** <the form this project chose>.
+- **Review requests:** <`/heavyflow:task-finish` asks every other developer
+  for a review / asks <logins> / asks nobody; reviews are requested by
+  hand>.
+- **Checks:** every check passes on the latest commit, and the required
+  ones have run.
+- **The merge question:** the developer says yes to merging, once per pull
+  request.
+- **Enforced by GitHub:** <No; the gate holds for merges made with
+  `/heavyflow:task-merge` / Yes; a branch protection rule on `<main>`
+  requires <what it requires>>.
 
 `/heavyflow:task-merge` checks the gate and refuses to merge when a
-condition fails.
+condition fails. The settings are `merge.approval`, `merge.approvals`,
+`merge.requestReview`, and `team.developers` in `.claude/heavyflow.json`.
 
 ## Several items in one pull request
 

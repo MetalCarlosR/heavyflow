@@ -128,22 +128,27 @@ run, say so and stop: do not replace it with commands of your own.
    powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Test-MergeGate.ps1" -PullRequest <number>
    ```
 
-   Look only at the condition named `approval`; the checks may still be
-   running. If its detail says the report is not as the reviewer writes it,
-   run the reviewer again and post the new report unchanged. Never edit a
-   posted report, and never post a corrected copy of one. With two or more
-   collaborators the approval is the other developer's review, and this
-   step is skipped.
-5. List the collaborators:
-   `gh api repos/<owner>/<name>/collaborators --jq ".[].login"`. If there are
-   two or more, request review from the one who is not the author:
-   `gh pr edit <number> --add-reviewer <login>`.
+   The report's `mode` says which approval this project asks for:
+
+   - `reviewer`: the reviewer's report approves. Look at the condition
+     named `approval`; the checks may still be running. If its detail says
+     the report is not as the reviewer writes it, run the reviewer again and
+     post the new report unchanged. Never edit a posted report, and never
+     post a corrected copy of one.
+   - `review`: other developers approve, `approvalsRequired` of them. The
+     `approval` condition fails until they have reviewed; that is expected,
+     and the posted reviewer report is there for them to read.
+5. Ask for reviews as the project decided. The gate report's
+   `reviewRequest` lists whom: for each login in it, run
+   `gh pr edit <number> --add-reviewer <login>`. If the list is empty, ask
+   nobody: the project chose not to request reviews, or nobody else works on
+   it.
 
 ## 6. Report
 
 Report what was verified (each validation command, the checks, the
-reviewer's result) and what was not, the follow-ups added, and the pull
-request URL. Do not wait for the pull request's checks to finish: a session
+reviewer's result) and what was not, the follow-ups added, whose review was
+requested and how many approvals the merge needs, and the pull request URL. Do not wait for the pull request's checks to finish: a session
 cannot keep watching them. Say that they were still running, if they were.
 
 When the brief says the orchestrator merges, stop there: do not merge and do

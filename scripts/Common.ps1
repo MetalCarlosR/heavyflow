@@ -148,7 +148,8 @@ function Get-HeavyflowDefault
   },
   "validation": { "commands": [] },
   "checks": { "projectChecks": "", "excludedPaths": [".git", "out", "build", "node_modules"] },
-  "merge": { "requiredChecks": [] },
+  "merge": { "requiredChecks": [], "approval": "auto", "approvals": 1, "requestReview": "others" },
+  "team": { "developers": [] },
   "models": {
     "preferred": ["Opus 5.5", "Fable"],
     "minimumEffort": "high",
@@ -378,6 +379,48 @@ function Test-HeavyflowConfig
             $problems += 'every entry of merge.requiredChecks is a check name, or an object with a name and optional unlessOnlyPaths'
         }
     }
+    # Who works on the project, and how a pull request is approved.
+    $developers = @(@($Config.team.developers) | Where-Object { $null -ne $_ })
+    foreach ($developer in $developers)
+    {
+        if ((-not ($developer -is [string])) -or (-not $developer))
+        {
+            $problems += 'every entry of team.developers is a GitHub login'
+        }
+    }
+    $approval = [string]$Config.merge.approval
+    if (@('auto', 'reviewer', 'review') -notcontains $approval)
+    {
+        $problems += "merge.approval must be 'auto', 'reviewer', or 'review'"
+    }
+    $approvals = 0
+    if ((-not [int]::TryParse([string]$Config.merge.approvals, [ref]$approvals)) -or ($approvals -lt 1))
+    {
+        $problems += 'merge.approvals must be a whole number, 1 or more'
+    }
+    elseif (($approval -eq 'review') -and ($developers.Count -gt 0) -and (($developers.Count - 1) -lt $approvals))
+    {
+        $problems += "merge.approval is 'review' with $approvals approval(s), but team.developers names $($developers.Count) developer(s), so at most $($developers.Count - 1) can approve another's pull request"
+    }
+    $requestReview = $Config.merge.requestReview
+    if ($requestReview -is [string])
+    {
+        if (@('others', 'none') -notcontains $requestReview)
+        {
+            $problems += "merge.requestReview must be 'others', 'none', or a list of GitHub logins"
+        }
+    }
+    else
+    {
+        foreach ($login in @($requestReview))
+        {
+            if ((-not ($login -is [string])) -or (-not $login))
+            {
+                $problems += "merge.requestReview must be 'others', 'none', or a list of GitHub logins"
+            }
+        }
+    }
+
     foreach ($milestone in @($Config.tracker.milestones))
     {
         $name = Get-PropertyValue $milestone 'name'
@@ -1565,42 +1608,108 @@ function Get-MergeGateReport
     }
     $conditions += [pscustomobject]@{ name = 'checks'; pass = ($checkProblems.Count -eq 0); detail = $checkDetail }
 
-    # Approval: another developer's review when there is one, otherwise a
-    # clean reviewer report posted on the pull request.
-    $mode = 'solo'
-    if (@($Collaborators).Count -ge 2)
+    # Who the developers are: the ones the config names, or else every
+    # collaborator of the repository. Naming them keeps a bot or a reader
+    # that was given access from counting as a developer.
+    $developers = @(@($Config.team.developers) | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    $developersNamed = ($developers.Count -gt 0)
+    if (-not $developersNamed)
     {
-        $mode = 'two-developer'
+        $developers = @($Collaborators)
     }
+
+    # Approval, as merge.approval says:
+    #   reviewer  a clean reviewer report posted on the pull request
+    #   review    approving reviews by other developers, merge.approvals of them
+    #   auto      "review" when there are two or more developers, "reviewer"
+    #             when there is one
+    $approvalSetting = [string]$Config.merge.approval
+    $mode = ''
+    if (@('reviewer', 'review') -contains $approvalSetting)
+    {
+        $mode = $approvalSetting
+    }
+    elseif ($developers.Count -ge 2)
+    {
+        $mode = 'review'
+    }
+    elseif ($developers.Count -eq 1)
+    {
+        $mode = 'reviewer'
+    }
+    $approvalsRequired = 1
+    [void][int]::TryParse([string]$Config.merge.approvals, [ref]$approvalsRequired)
+    if ($approvalsRequired -lt 1)
+    {
+        $approvalsRequired = 1
+    }
+
+    # Whom task-finish asks for a review, as merge.requestReview says:
+    # the other developers, nobody, or the logins it lists.
+    $reviewRequest = @()
+    $requestSetting = $Config.merge.requestReview
+    if ($requestSetting -is [string])
+    {
+        if ($requestSetting -eq 'others')
+        {
+            $reviewRequest = @($developers)
+        }
+    }
+    else
+    {
+        $reviewRequest = @(@($requestSetting) | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    }
+    $reviewRequest = @($reviewRequest | Where-Object { $_ -ne $author })
+
     $approvalPass = $false
     $approvalDetail = ''
-    if (@($Collaborators).Count -eq 0)
+    if (-not $mode)
     {
-        $approvalDetail = 'the list of collaborators could not be read, so the gate cannot tell which approval applies'
+        $approvalDetail = 'the list of collaborators could not be read, so the gate cannot tell which approval applies; naming the developers in team.developers of the config makes it independent of that list'
     }
-    elseif ($mode -eq 'two-developer')
+    elseif ($mode -eq 'review')
     {
+        # For each other developer, the latest review that approves or asks
+        # for changes. A later comment does not withdraw either.
+        $latest = [ordered]@{}
         $reviews = @(@(Get-PropertyValue $PullRequest 'reviews' @()) | Where-Object {
-                ([string](Get-PropertyValue (Get-PropertyValue $_ 'author') 'login' '') -ne $author) -and
-                (@('APPROVED', 'CHANGES_REQUESTED') -contains [string](Get-PropertyValue $_ 'state' ''))
+                @('APPROVED', 'CHANGES_REQUESTED') -contains [string](Get-PropertyValue $_ 'state' '')
             } | Sort-Object { [string](Get-PropertyValue $_ 'submittedAt' '') })
-        if ($reviews.Count -eq 0)
+        foreach ($review in $reviews)
+        {
+            $reviewer = [string](Get-PropertyValue (Get-PropertyValue $review 'author') 'login' '')
+            if ((-not $reviewer) -or ($reviewer -eq $author))
+            {
+                continue
+            }
+            if ($developersNamed -and ($developers -notcontains $reviewer))
+            {
+                continue
+            }
+            $latest[$reviewer] = [string]$review.state
+        }
+        $approvers = @($latest.Keys | Where-Object { $latest[$_] -eq 'APPROVED' })
+        $objectors = @($latest.Keys | Where-Object { $latest[$_] -eq 'CHANGES_REQUESTED' })
+        if ($objectors.Count -gt 0)
+        {
+            $approvalDetail = "$($objectors -join ', ') requested changes"
+        }
+        elseif ($approvers.Count -ge $approvalsRequired)
+        {
+            $approvalPass = $true
+            $approvalDetail = "approved by $($approvers -join ', ')"
+        }
+        elseif ($approvers.Count -eq 0)
         {
             $approvalDetail = 'no review by another developer approves it yet'
+            if ($approvalsRequired -gt 1)
+            {
+                $approvalDetail += "; $approvalsRequired approvals are needed"
+            }
         }
         else
         {
-            $last = $reviews[$reviews.Count - 1]
-            $reviewer = [string](Get-PropertyValue (Get-PropertyValue $last 'author') 'login' '')
-            if ([string]$last.state -eq 'APPROVED')
-            {
-                $approvalPass = $true
-                $approvalDetail = "approved by $reviewer"
-            }
-            else
-            {
-                $approvalDetail = "$reviewer requested changes after the last approval"
-            }
+            $approvalDetail = "$($approvers.Count) of $approvalsRequired approvals: approved by $($approvers -join ', ')"
         }
     }
     else
@@ -1655,6 +1764,9 @@ function Get-MergeGateReport
             author = $author
         }
         mode = $mode
+        approvalsRequired = $approvalsRequired
+        developers = @($developers)
+        reviewRequest = @($reviewRequest)
         collaborators = @($Collaborators)
         conditions = @($conditions)
         pass = (@($conditions | Where-Object { -not $_.pass }).Count -eq 0)

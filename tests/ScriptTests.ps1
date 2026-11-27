@@ -474,7 +474,7 @@ function Get-Condition
 Test-Case 'Gate: a ready pull request with a clean review passes, solo' {
     $report = Get-Gate
     Assert-True $report.pass "pass ($(@($report.conditions | Where-Object { -not $_.pass } | ForEach-Object { $_.detail }) -join '; '))"
-    Assert-Equal 'solo' $report.mode 'mode'
+    Assert-Equal 'reviewer' $report.mode 'mode'
     Assert-Equal 5 @($report.conditions).Count 'conditions'
     Assert-Equal $headCommit $report.pullRequest.headCommit 'head commit'
 }
@@ -696,7 +696,7 @@ Test-Case 'Gate, solo: a comment that is not a report is passed over' {
 Test-Case 'Gate, two developers: an approval by the other developer passes' {
     $review = @{ author = @{ login = 'dev-two' }; state = 'APPROVED'; submittedAt = '2030-01-01T12:00:00Z' }
     $report = Get-Gate @{ reviews = @($review); comments = @() } @('dev-one', 'dev-two')
-    Assert-Equal 'two-developer' $report.mode 'mode'
+    Assert-Equal 'review' $report.mode 'mode'
     Assert-True $report.pass 'pass'
     Assert-Contains @((Get-Condition $report 'approval').detail) 'approved by dev-two' 'detail'
 }
@@ -720,6 +720,92 @@ Test-Case 'Gate, two developers: a later request for changes withdraws the appro
     Assert-Contains @((Get-Condition $report 'approval').detail) 'requested changes' 'detail'
     $changes.submittedAt = '2030-01-01T11:00:00Z'
     Assert-True (Get-Condition (Get-Gate @{ reviews = @($changes, $approved, $comment) } @('dev-one', 'dev-two')) 'approval').pass 'approval after the changes'
+}
+
+function Get-TeamGate
+{
+    # The gate report for a config whose merge and team parts are given as
+    # JSON text, such as '"merge": { "approval": "review" }'.
+    param([string] $Settings, [hashtable] $Overrides = @{}, [string[]] $Collaborators = @('dev-one'))
+
+    $folder = New-TestProject ('{ "version": 1, ' + $Settings + ' }')
+    $config = Read-HeavyflowConfig -Root $folder
+    $overridesWithChecks = @{ statusCheckRollup = @() }
+    foreach ($key in $Overrides.Keys)
+    {
+        $overridesWithChecks[$key] = $Overrides[$key]
+    }
+    return (Get-MergeGateReport -Config $config -PullRequest (New-PullRequestData $overridesWithChecks) -Collaborators $Collaborators)
+}
+
+function New-Review
+{
+    param([string] $Login, [string] $State = 'APPROVED', [string] $Time = '2030-01-01T12:00:00Z')
+
+    return @{ author = @{ login = $Login }; state = $State; submittedAt = $Time }
+}
+
+Test-Case 'Gate, team: named developers decide the mode, not the collaborator list' {
+    $solo = Get-TeamGate '"team": { "developers": ["dev-one"] }' @{} @('dev-one', 'a-bot', 'a-reader')
+    Assert-Equal 'reviewer' $solo.mode 'one named developer stays solo, whoever else has access'
+    Assert-True (Get-Condition $solo 'approval').pass 'and the clean reviewer report approves'
+    $pair = Get-TeamGate '"team": { "developers": ["dev-one", "dev-two"] }' @{} @('dev-one')
+    Assert-Equal 'review' $pair.mode 'two named developers need a review'
+    $unknown = Get-TeamGate '"team": { "developers": ["dev-one", "dev-two"] }' @{ reviews = @((New-Review 'dev-two')) } @()
+    Assert-True (Get-Condition $unknown 'approval').pass 'named developers make the gate independent of the collaborator list'
+}
+
+Test-Case 'Gate, team: the approval can be fixed to the reviewer report or to a review' {
+    $report = Get-TeamGate '"merge": { "approval": "reviewer" }' @{} @('dev-one', 'dev-two')
+    Assert-Equal 'reviewer' $report.mode 'the reviewer report, with two developers'
+    Assert-True (Get-Condition $report 'approval').pass 'a clean report approves'
+    $review = Get-TeamGate '"merge": { "approval": "review" }' @{} @('dev-one')
+    Assert-Equal 'review' $review.mode 'a review, with one collaborator'
+    Assert-Contains @((Get-Condition $review 'approval').detail) 'no review by another developer' 'a clean report is then not enough'
+}
+
+Test-Case 'Gate, team: several approvals, counted per developer' {
+    $settings = '"team": { "developers": ["dev-one", "dev-two", "dev-three", "dev-four"] }, "merge": { "approvals": 2 }'
+    $none = Get-TeamGate $settings
+    Assert-Contains @((Get-Condition $none 'approval').detail) '2 approvals are needed' 'none yet'
+    $one = Get-TeamGate $settings @{ reviews = @((New-Review 'dev-two')) }
+    Assert-Contains @((Get-Condition $one 'approval').detail) '1 of 2 approvals: approved by dev-two' 'one of two'
+    $two = Get-TeamGate $settings @{ reviews = @((New-Review 'dev-two'), (New-Review 'dev-three' 'APPROVED' '2030-01-01T13:00:00Z')) }
+    Assert-True (Get-Condition $two 'approval').pass 'two of two'
+    Assert-Equal 2 $two.approvalsRequired 'approvals required'
+    $twice = Get-TeamGate $settings @{ reviews = @((New-Review 'dev-two'), (New-Review 'dev-two' 'APPROVED' '2030-01-01T13:00:00Z')) }
+    Assert-True (-not (Get-Condition $twice 'approval').pass) 'one developer approving twice is one approval'
+    $objection = Get-TeamGate $settings @{ reviews = @((New-Review 'dev-two'), (New-Review 'dev-three'), (New-Review 'dev-four' 'CHANGES_REQUESTED' '2030-01-01T14:00:00Z')) }
+    Assert-Contains @((Get-Condition $objection 'approval').detail) 'dev-four requested changes' 'a request for changes blocks, whatever the count'
+    $outsider = Get-TeamGate $settings @{ reviews = @((New-Review 'dev-two'), (New-Review 'a-reader' 'APPROVED' '2030-01-01T13:00:00Z')) }
+    Assert-True (-not (Get-Condition $outsider 'approval').pass) 'a review by someone who is not a developer does not count'
+}
+
+Test-Case 'Gate, team: whom to ask for a review' {
+    $others = Get-TeamGate '"team": { "developers": ["dev-one", "dev-two", "dev-three"] }'
+    Assert-Equal 'dev-two,dev-three' ($others.reviewRequest -join ',') 'the other developers, by default'
+    $nobody = Get-TeamGate '"team": { "developers": ["dev-one", "dev-two"] }, "merge": { "requestReview": "none" }'
+    Assert-Equal 0 @($nobody.reviewRequest).Count 'nobody'
+    $listed = Get-TeamGate '"merge": { "requestReview": ["dev-lead", "dev-one"] }' @{} @('dev-one', 'dev-two', 'dev-lead')
+    Assert-Equal 'dev-lead' ($listed.reviewRequest -join ',') 'the listed logins, without the author'
+    $alone = Get-TeamGate '"team": { "developers": ["dev-one"] }'
+    Assert-Equal 0 @($alone.reviewRequest).Count 'a developer working alone asks nobody'
+}
+
+Test-Case 'Config: team and approval settings are checked' {
+    $folder = New-TestProject '{ "version": 1, "team": { "developers": ["dev-one", "dev-two"] }, "merge": { "approval": "review", "approvals": 2, "requestReview": "sometimes" } }'
+    $problems = @(Test-HeavyflowConfig -Config (Read-HeavyflowConfig -Root $folder) -Root $folder)
+    Assert-Contains $problems "names 2 developer(s), so at most 1 can approve another's pull request" 'more approvals than other developers'
+    Assert-Contains $problems "merge.requestReview must be 'others', 'none', or a list of GitHub logins" 'an unknown request setting'
+    $wrong = New-TestProject '{ "version": 1, "merge": { "approval": "always", "approvals": 0 } }'
+    $problems = @(Test-HeavyflowConfig -Config (Read-HeavyflowConfig -Root $wrong) -Root $wrong)
+    Assert-Contains $problems "merge.approval must be 'auto', 'reviewer', or 'review'" 'an unknown approval'
+    Assert-Contains $problems 'merge.approvals must be a whole number, 1 or more' 'zero approvals'
+    $defaults = Read-HeavyflowConfig -Root (New-TestProject '{ "version": 1 }')
+    Assert-Equal 'auto' $defaults.merge.approval 'default approval'
+    Assert-Equal 1 $defaults.merge.approvals 'default approvals'
+    Assert-Equal 'others' $defaults.merge.requestReview 'default request'
+    Assert-Equal 0 @($defaults.team.developers).Count 'default developers'
 }
 
 Test-Case 'Gate: unknown collaborators cannot be decided' {

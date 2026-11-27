@@ -66,7 +66,11 @@ repository does not say:
 - how much time they have for the project, for example hours per week, and
   days they are away;
 - how many items they want in progress at the same time;
-- any date that is already fixed, such as a release or a demonstration.
+- any date that is already fixed, such as a release or a demonstration;
+- when `config.team.developers` names more than one developer: who takes
+  which items, and each one's time. Plan each developer's items against
+  their own time, and do not assume that one person does everything. An
+  item that is assigned on GitHub belongs to its assignee.
 
 Skip a question the conversation has already answered.
 

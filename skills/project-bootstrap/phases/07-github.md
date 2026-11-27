@@ -41,6 +41,52 @@ deleted. On the developer's yes:
 gh api -X PATCH repos/<owner>/<name> -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
 ```
 
+### Branch protection (optional)
+
+Only when the developer chose, in phase 6, that GitHub itself enforces the
+merge gate. Without it, the gate holds for merges made with
+`/heavyflow:task-merge`, which is enough for most projects.
+
+1. Show what the base branch has now; a "Not Found" answer means no rule:
+
+   ```text
+   gh api repos/<owner>/<name>/branches/<base branch>/protection
+   ```
+
+2. Write the rule as a JSON file in a temporary folder outside the
+   repository, from the config:
+
+   ```json
+   {
+     "required_status_checks": { "strict": false, "contexts": ["<check name>"] },
+     "enforce_admins": false,
+     "required_pull_request_reviews": { "required_approving_review_count": 1 },
+     "restrictions": null
+   }
+   ```
+
+   - `contexts`: the names in `merge.requiredChecks` that have no
+     `unlessOnlyPaths`. A check that its workflow skips for some changes
+     cannot be required here: GitHub would wait for it forever on those
+     changes. With no such check, write `"required_status_checks": null`.
+   - `required_approving_review_count`: `merge.approvals`. When a pull
+     request is approved by the reviewer agent's report, which is
+     `merge.approval` `reviewer`, or `auto` with one developer, write
+     `"required_pull_request_reviews": null`: an author cannot approve
+     their own pull request, so the rule would block every merge.
+3. Show the developer the file and the command, and say what the rule will
+   refuse. On their yes:
+
+   ```text
+   gh api -X PUT repos/<owner>/<name>/branches/<base branch>/protection --input <file>
+   ```
+
+4. GitHub may refuse the rule, for example for a private repository on a
+   plan without branch protection. Then say so, record in the team workflow
+   that GitHub enforces nothing, and go on.
+5. Record what the rule requires in the team workflow's "Merge gate"
+   section.
+
 ## B. Milestones and the Project
 
 1. Dry run, and show the developer its output:

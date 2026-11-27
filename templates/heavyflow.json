@@ -63,7 +63,13 @@
     "excludedPaths": [".git", "out", "build", "node_modules"]
   },
   "merge": {
-    "requiredChecks": ["Repository checks"]
+    "requiredChecks": ["Repository checks"],
+    "approval": "auto",
+    "approvals": 1,
+    "requestReview": "others"
+  },
+  "team": {
+    "developers": ["<your GitHub login>"]
   },
   "models": {
     "preferred": ["Opus 5.5", "Fable"],

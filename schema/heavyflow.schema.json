@@ -170,6 +170,36 @@
               }
             ]
           }
+        },
+        "approval": {
+          "enum": ["auto", "reviewer", "review"],
+          "default": "auto",
+          "description": "What approves a pull request before it merges. reviewer: a clean report of the reviewer agent. review: approving reviews by other developers. auto: review when the project has two or more developers, reviewer when it has one."
+        },
+        "approvals": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "How many other developers must approve, when the approval is a review."
+        },
+        "requestReview": {
+          "description": "Whom task-finish asks for a review: others (every other developer), none, or a list of GitHub logins.",
+          "default": "others",
+          "oneOf": [
+            { "enum": ["others", "none"] },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "team": {
+      "type": "object",
+      "properties": {
+        "developers": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The GitHub logins of the project's developers. When empty, every collaborator of the repository counts as one."
         }
       },
       "additionalProperties": false

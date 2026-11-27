@@ -175,7 +175,7 @@ try
         Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
         $gate = $result.Output | ConvertFrom-Json
         Assert-True (-not $gate.pass) 'does not pass'
-        Assert-Equal 'solo' $gate.mode 'mode'
+        Assert-Equal 'reviewer' $gate.mode 'mode'
         $failing = @($gate.conditions | Where-Object { -not $_.pass } | ForEach-Object { $_.name })
         Assert-Equal 'not a draft,approval' ($failing -join ',') 'failing conditions'
     }

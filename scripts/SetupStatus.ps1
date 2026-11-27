@@ -432,6 +432,15 @@ function Get-SetupStatusReport
     {
         [void]$notes.Add('merge.requiredChecks is empty, so the merge gate waits for no check')
     }
+    $teamDevelopers = @(@(Get-PropertyValue (Get-PropertyValue $Config 'team') 'developers' @()) | Where-Object { $_ })
+    if ($teamDevelopers.Count -gt 0)
+    {
+        [void]$found.Add("$($teamDevelopers.Count) developer(s) named in the config; a pull request is approved as merge.approval '$($Config.merge.approval)' says")
+    }
+    else
+    {
+        [void]$notes.Add('team.developers is empty, so every collaborator of the repository counts as a developer')
+    }
     $phases += Add-Phase 6 'Workflow documents and tooling' $found $missing $notes
 
     # 7. GitHub, as far as the config and the trackers show it. The setup

@@ -154,7 +154,10 @@ heavyflow command that has since changed.
    `<plugin>/.claude-plugin/plugin.json`.
 2. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
    config's keys with `<plugin>/templates/heavyflow.json` and list keys the
-   template has and the config lacks, with their defaults.
+   template has and the config lacks, with their defaults. Where a missing
+   key is a choice about how the team works, such as `team.developers` or
+   the `merge.approval` settings, put the choice to the developer as phase
+   6 does, instead of writing the default.
 3. Compare what the project's own documents say the heavyflow commands do
    with what they do now: the project tracker, the team workflow, and the
    agent tooling guide against their templates in

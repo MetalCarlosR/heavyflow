@@ -15,13 +15,30 @@ and prints one JSON object with each condition, whether it passes, and why:
                required check that is missing or skipped does not pass,
                unless its entry lists unlessOnlyPaths and the pull request
                changes only files under those paths.
-  approval     with two or more collaborators: the latest review by someone
-               other than the author approves, with no request for changes
-               after it. With one collaborator: the most recent reviewer
-               report posted as a comment is for a commit of this pull
-               request, has the form the reviewer agent writes, and whose
-               result line is "Result: clean". A report that was summarized
-               or rearranged is refused.
+  approval     as merge.approval in the config says:
+               "review": other developers approved it, as many as
+               merge.approvals says, and none of them asks for changes in
+               their latest review.
+               "reviewer": the most recent reviewer report posted as a
+               comment is for a commit of this pull request, has the form
+               the reviewer agent writes, and its result line is
+               "Result: clean". A report that was summarized or rearranged
+               is refused.
+               "auto", the default: "review" when the project has two or
+               more developers, "reviewer" when it has one.
+
+The developers are the logins in team.developers of the config, or, when
+that list is empty, the repository's collaborators.
+
+The report also gives:
+
+  mode               the approval that applies: "review" or "reviewer"
+  approvalsRequired  merge.approvals
+  developers         who counts as a developer
+  reviewRequest      the logins task-finish asks for a review, as
+                     merge.requestReview says: the other developers
+                     ("others"), nobody ("none"), or the logins it lists,
+                     in each case without the pull request's author
 
 "pass" is true only when every condition passes. The script never merges: the
 task-merge skill asks the developer and runs the merge.

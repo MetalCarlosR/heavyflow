@@ -129,6 +129,12 @@ as ready to merge: `gh pr checks <number> --watch`.
 Send problems back to the same sub-session rather than starting a new one.
 Then present the result to the developer.
 
+How a pull request is approved is the project's choice, in `merge.approval`
+of the config, and the merge gate reports it as `mode`. With `review`, a
+ready pull request waits for other developers: say whose review was
+requested and how many approvals are still missing, and do not ask to merge
+before the gate passes.
+
 A sub-session may report that its task needs something it must not decide:
 a change to an agreed decision document beyond a status line, or a change
 outside its brief's scope. Put each to the developer as an explicit choice,

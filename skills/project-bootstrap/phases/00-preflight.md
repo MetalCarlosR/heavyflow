@@ -50,6 +50,12 @@ config.
    - where the developer answers questions and merge requests from
      sub-sessions: in the orchestrator's chat (default) or in each
      sub-session's own chat;
+   - who develops the project: only this developer, or several. Record
+     their GitHub logins in `team.developers`; for one developer, that is
+     their own login, which `gh api user --jq .login` prints when signed in.
+     Naming the developers keeps a bot, or a reader who was given access to
+     the repository, from counting as one. How pull requests are approved
+     and reviewed is decided in phase 6;
    - their branch prefix, a short lowercase name, if
      `git config --get heavyflow.branchPrefix` is empty. Store it with
      `git config --local heavyflow.branchPrefix <name>`;
@@ -58,9 +64,11 @@ config.
      no pull request pipeline, so either is reasonable.
 7. **Write the config.** Copy `<plugin>/templates/heavyflow.json` to
    `.claude/heavyflow.json` and fill in what is known:
-   - `repository`, `documents`, `models`, and `orchestrator.decisionsThrough`
-     from the answers, with `documents.projectSurvey` as the survey's path
-     when one was written;
+   - `repository`, `documents`, `models`, `team.developers`, and
+     `orchestrator.decisionsThrough` from the answers, with
+     `documents.projectSurvey` as the survey's path when one was written. If
+     a developer's login is not known yet, leave `team.developers` empty:
+     every collaborator of the repository then counts as a developer;
    - `project.owner` as the repository owner, `project.number` as `0`, and
      `project.title` as the developer wants the Project called;
    - `tracker.files`, `tracker.milestones`, `validation.commands`, and

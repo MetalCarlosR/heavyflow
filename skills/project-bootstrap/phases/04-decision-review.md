@@ -16,7 +16,8 @@ The template is `<plugin>/templates/Documentation/DecisionReview.md`.
      setup: list them and ask for one confirmation.
    Documents that existed before the setup, proposals that are still open,
    and decisions that only one of several developers took always get the
-   full pass. With more than one developer, every developer confirms.
+   full pass. With more than one developer in `team.developers`, every
+   developer confirms.
 3. **For each topic:** the developer confirms or changes what is decided,
    and accepts, changes, or rejects what is proposed.
 4. **Record the outcome** in the topic's own document: mark the decisions as
