@@ -32,7 +32,7 @@ First version.
   item's dates and whether it is overdue, and the orchestrator reports
   overdue items and prefers earlier target dates.
 
-Not yet verified against GitHub itself: creating issues and a Project, the
-merge, the merge gate with real checks, the Project views, and the GitHub
-action. The [validation report](Documentation/Validation.md) says what was
+Not yet verified against GitHub itself: creating issues and a Project,
+setting item dates, the merge, the merge gate with real checks, the Project
+views, and the GitHub action. The [validation report](Documentation/Validation.md) says what was
 verified and what was not.
