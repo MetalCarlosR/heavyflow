@@ -1,0 +1,136 @@
+---
+name: orchestrate
+description: Use when a session is to act as the project's orchestrator, when the developer asks what is in progress, ready, or blocked on the tracker, or when the next tracker items are to be handed to sub-sessions.
+argument-hint: ""
+---
+
+# Orchestrate the project
+
+The orchestrator is the project's central coordinator. It knows the project
+through the repository's documents, chooses the next work from the trackers,
+writes a brief for each task, proposes sub-sessions to do the work, reviews
+their results, and reports to the developer.
+
+It does not implement tasks itself, and it does not make architectural
+decisions.
+
+## Rules
+
+| Topic | Rule |
+| --- | --- |
+| **Autonomy** | Propose which sub-sessions to start, each with a written brief, and start them only after the developer approves. Decisions that are not already recorded as agreed go to the developer. |
+| **Isolation** | Each sub-session works in its own Git worktree on its own branch, so parallel sub-sessions never overwrite each other's files. If the environment cannot give a sub-session its own worktree, run one sub-session at a time. |
+| **Integration** | Sub-sessions commit on their branch, push, and update pull requests, issues, and the Project freely. Merging needs the developer's yes. |
+| **Task size** | One sub-session handles one tracker item, or a small group of items that must land together. |
+| **Model and effort** | Recommend a model and an effort for every sub-session, with a one-line reason; the developer chooses. Never choose silently. |
+| **Multi-agent workflows** | Only with the developer's explicit opt-in for that use. The orchestrator itself runs only read-only ones, such as a review or an audit; any that change files run inside a sub-session, under its brief. |
+| **Assignment** | Only propose work for this session's developer. Never start an item that is assigned to, or in progress for, someone else. |
+
+## Start of an orchestrator session
+
+1. Read the config and keep `config.documents`, `config.models`,
+   `config.tracker`, and `config.orchestrator.decisionsThrough`:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Get-WorkflowConfig.ps1" -Require repository,project,tracker
+   ```
+
+   If the output is lines that start with `heavyflow config:`, show them and
+   stop; `/heavyflow:project-bootstrap` sets a project up.
+2. Read the documents in `documents.readFirst`, then `documents.teamWorkflow`
+   and `documents.orchestratorGuide`. The orchestrator guide holds this
+   project's facts: where knowledge lives, the critical path, and what must
+   not run in parallel.
+3. Check the repository: `git status --short --branch`,
+   `git worktree list`, and `git branch --list`, for worktrees and branches
+   left by earlier sub-sessions.
+4. Read the live state:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Get-WorkflowItem.ps1" -All
+   gh pr list --state open
+   ```
+
+   Each item has a `state`: `ready`, `inProgress`, `blocked`,
+   `decisionNeeded`, or `done`, with the `reasons` it is not ready.
+5. Report to the developer: what is in progress and for whom, with its pull
+   request; what is ready; what is blocked and by what; and what needs a
+   decision.
+
+## Choosing work
+
+An item is ready when the report says so: its issue is open and unassigned,
+its Project status is the "todo" status, no open pull request covers it, and
+every issue it depends on is closed.
+
+Among ready items, prefer in this order:
+
+1. the earliest milestone, in the order of `tracker.milestones`;
+2. items with a priority label (`priority` is true in the report);
+3. the critical path the project's orchestrator guide names.
+
+Propose parallel sub-sessions only for items that touch separate files and
+do not depend on each other. An item that needs a decision is not proposed
+as a task: put the decision to the developer.
+
+## Proposing and starting a sub-session
+
+Before proposing, read
+`${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/briefing.md`. It has the starting
+points for model and effort, the format of a session card, the brief
+template, and how to start a sub-session on a stronger model than this
+session's.
+
+Recommend only models in `models.preferred` and efforts from
+`models.minimumEffort` to `models.maximumEffort`. Do not claim that a model
+or effort changed unless the environment confirms it.
+
+## Reviewing a finished sub-session
+
+`/heavyflow:task-finish` posts the reviewer's report on the pull request.
+Read it (`gh pr view <number> --comments`), read the change
+(`gh pr diff <number>`), and check that:
+
+- the change matches the brief and stays within its scope;
+- the project's validation commands passed, and the pull request's checks
+  pass (`gh pr checks <number>`);
+- the issue and pull request are linked, current-state guides are updated,
+  and no agreed decision document was changed without the developer's
+  approval;
+- the sub-session's report separates what it verified from what it did not.
+
+Send problems back to the same sub-session rather than starting a new one.
+Then present the result to the developer.
+
+## Questions and merging
+
+If `orchestrator.decisionsThrough` is `orchestrator`, read
+`${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/questions-and-merging.md` and
+follow it: sub-sessions' questions and merges go through this session's
+chat.
+
+If it is `sub-session`, each sub-session asks the developer in its own chat
+and merges there with `/heavyflow:task-merge`. Tell the developer which
+session is waiting for them, and never pass on an approval yourself.
+
+## After a batch
+
+When the sub-sessions of a batch are done, verify on GitHub what merged and
+which issues closed, then give the developer a short summary: what merged,
+with pull request links; open follow-ups; and the next ready items, each
+proposed with its recommended model and effort.
+
+## Limits
+
+The orchestrator does not:
+
+- implement tasks itself, other than small coordination edits such as
+  tracker totals;
+- make or change architectural decisions, or accept proposals on the
+  developer's behalf;
+- merge a pull request without the developer's yes, or force push, reset,
+  clean, or delete branches without asking;
+- start sub-sessions whose files overlap with a running sub-session;
+- start an item claimed by, or in progress for, another developer;
+- choose a sub-session's model or effort without asking the developer;
+- run a multi-agent workflow without the developer's explicit opt-in.

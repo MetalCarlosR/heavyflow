@@ -1,0 +1,98 @@
+# Proposing, briefing, and starting a sub-session
+
+Read by the `orchestrate` skill before it proposes a sub-session. Any
+session that proposes a task for the developer to start follows the card
+format here.
+
+## Model and effort
+
+Starting points, to adjust to the task. The table in the project's
+orchestrator guide, if it has one, takes their place. Stay within
+`models.preferred` and between `models.minimumEffort` and
+`models.maximumEffort` of the config.
+
+| Work | Model | Effort |
+| --- | --- | --- |
+| Interface and architecture design, concurrency, changes across systems, reviews | The strongest preferred model | The upper part of the range |
+| Implementation within agreed interfaces, tests, debugging with a clear cause | Any preferred model | The middle of the range |
+| Documentation and tracking work | The lighter preferred model | The lowest effort of the range |
+
+Give the recommendation with a one-line reason, and name an alternative
+when there is a sensible one. Do not promise lower cost or better results
+without evidence.
+
+## Session cards
+
+Where the environment can propose a session as a card that the developer
+starts, such as the Claude desktop app, the card carries the recommendation:
+
+- End the card's title with it, for example
+  `A1: Result types - use <model>, effort <level>`.
+- Open the brief with `Recommended: <model>, effort <level> - <reason>`.
+- Pre-set the card's model and effort to the recommendation where the
+  environment allows. When it allows only this session's model or a cheaper
+  one, and this session's effort or lower, and the recommendation is
+  stronger, say so in the brief and leave the choice to the developer in the
+  card's options.
+
+Where there are no cards, present the available models and efforts as a
+choice, with the recommended option first and its reason. Where the
+environment cannot start sessions at all, give the developer the brief as
+text to paste into a new session in a new worktree.
+
+## Starting on a stronger model or a higher effort
+
+A session cannot change its own model or effort, and in the environments
+seen so far a sub-session can start only at the orchestrator's model or a
+cheaper one, and at its effort or lower. The orchestrator can switch a
+sub-session it started afterwards; the developer approves the switch, and it
+applies from the sub-session's next turn.
+
+1. If the developer's choice is this session's model or a cheaper one, and
+   its effort or lower, start the sub-session directly with those settings
+   and the brief.
+2. Otherwise start it with the full brief and this instruction as its first
+   lines: reply only `ready`, read nothing, and wait for a message saying
+   `start`. Then switch its model and effort, and once the switch is
+   confirmed, send `start`.
+3. If a switch is refused or does not apply, tell the developer, who changes
+   the setting by hand in the sub-session before you send `start`.
+
+A card whose model and effort the developer sets before starting it needs
+none of this.
+
+## The brief
+
+A sub-session starts without this conversation's context, so the brief must
+be complete. Write it from the item's issue and the decision documents it
+refers to, in your own words; never refer to "the discussion above".
+
+```text
+Recommended: <model>, effort <level> - <reason>   (session cards only)
+Task: <tracker IDs and titles>
+Owner: <the developer this task is assigned to>
+Model and effort: <as chosen by the developer; on a card, "as set in the
+  card's options">
+Multi-agent workflows: <"allowed" if the developer chose that for this task;
+  otherwise "not allowed; do not use multi-agent workflows">
+Goal: <what done looks like, in observable terms>
+Read first: <the documents in documents.readFirst>, and <the decision
+  documents for this task>
+Scope: <files and directories it may change>; do not change <others>
+Agreed decisions to follow: <links>
+Not agreed: <proposals it must not implement without confirmation>
+Validation: <the project's validation commands>, <task-specific checks>
+Start with: /heavyflow:task-start <ID>; commit subjects start with the
+  tracker ID
+Finish with: /heavyflow:task-finish, then end your turn with a report of what
+  was verified and what was not. <merge instruction>
+Questions: <questions instruction>
+```
+
+The last two instructions depend on `orchestrator.decisionsThrough` in the
+config:
+
+- `sub-session`: the merge instruction is "The developer merges from this
+  session: once the gate is met, run /heavyflow:task-merge, which asks
+  them." The questions instruction is "ask the developer in this session."
+- `orchestrator`: take both from `questions-and-merging.md`.
