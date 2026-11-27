@@ -33,9 +33,11 @@ Otherwise it is a JSON report. If `pass` is false, print the `name` and
 `detail` of every condition whose `pass` is false, and stop.
 
 The gate is: the pull request is open, not a draft, and mergeable; every
-check's latest run on the latest commit passed; and either another
-developer approved it or, when the repository has one collaborator, the
-latest reviewer report posted on it ends with `Result: clean`.
+check's latest run on the latest commit passed, and the checks the project
+requires ran and succeeded, a missing or skipped one counting as not passed;
+and either another developer approved it or, when the repository has one
+collaborator, the latest reviewer report posted on it ends with
+`Result: clean`.
 
 ## 2. Ask once
 
@@ -50,35 +52,51 @@ that yes.
 
 The yes covers this pull request as it stands, and deleting its branch. It
 does not carry over to a gate that failed, to a later push, or to another
-pull request.
+pull request. If the branch is pushed to again after the yes, for example to
+merge the base branch into it, check the gate again and ask again.
 
 ## 3. Merge
 
-1. Run this on its own, never combined with other commands:
-   `gh pr merge <number> --squash --delete-branch --subject "<title>"`.
-   Never add `--admin`, `--auto`, `--merge`, or `--rebase`.
+1. Find out where the pull request's branch is checked out:
+   `git worktree list --porcelain`.
+   - **This checkout is the repository's main checkout and no other worktree
+     has the branch:** merge with
+     `gh pr merge <number> --squash --delete-branch --subject "<title>"`.
+   - **Another worktree has the branch checked out, or this session itself
+     works in a linked worktree:** merge without `--delete-branch`:
+     `gh pr merge <number> --squash --subject "<title>"`. With that option
+     `gh` also deletes the local branch and tries to remove the worktree that
+     has it checked out, which would delete a sub-session's worktree without
+     the developer's yes.
+   Run the merge on its own, never combined with other commands. Never add
+   `--admin`, `--auto`, `--merge`, or `--rebase`.
 2. Whatever it prints, confirm the result with
-   `gh pr view <number> --json state,mergeCommit`. In a worktree the command
-   can report an error after merging, when it cannot switch to the base
-   branch or delete a local branch that another worktree has checked out.
+   `gh pr view <number> --json state,mergeCommit`. The command can report an
+   error after it has merged.
 3. If the state is `MERGED` and the remote branch still exists
-   (`git ls-remote --heads origin <branch>`), delete it with
-   `git push origin --delete <branch>`, which asks first.
+   (`git ls-remote --heads origin <branch>`), delete the remote branch only:
+   `git push origin --delete <branch>`, which asks first. A repository that
+   deletes merged branches by itself has already done so.
 
 ## 4. Clean up locally
 
-- If this session works in a separate worktree, ask the developer before
-  removing it with `git worktree remove <path>`.
-- If another worktree has the branch checked out (`git worktree list`), as
-  when an orchestrator merges a sub-session's pull request from the main
-  checkout: update the base branch with `git pull --ff-only` when it is
-  checked out here, leave that worktree and the local branch in place, and
-  report both. Remove them only when the developer asks.
+- If another worktree has the branch checked out, as when an orchestrator
+  merges a sub-session's pull request from the main checkout: update the
+  base branch with `git pull --ff-only` when it is checked out here, leave
+  that worktree and its local branch in place, and report both. Remove them
+  only when the developer asks.
+- If this session works in a linked worktree, leave it and its branch in
+  place and report them; ask the developer before removing the worktree
+  with `git worktree remove <path>`.
 - Otherwise: `git switch <base branch>`, `git pull --ff-only`, and delete
   the local branch if it still exists (`git branch -D <branch>`, which asks
   first).
 
 ## 5. Confirm the issues
+
+Do this after every merge, whoever runs it. Merging closes the issues, but
+the Project does not always move their items: an item can stay in progress
+after its issue closed.
 
 For each issue the pull request body closes, check that it is closed
 (`gh issue view <n> --json state`) and that its Project status is the "done"
