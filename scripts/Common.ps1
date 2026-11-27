@@ -1,0 +1,1134 @@
+# Shared helpers for the heavyflow scripts and checks: the project config,
+# tracker parsing, the GitHub CLI, and the decisions made from GitHub data.
+#
+# The functions that decide something (which items are ready, whether a pull
+# request may merge) take their GitHub data as an argument, so tests can feed
+# them recorded data without a network.
+#
+# Runs on Windows PowerShell 5.1 and PowerShell 7. Keep this file ASCII-only.
+
+Set-StrictMode -Version 2.0
+
+$script:HeavyflowConfigFile = '.claude/heavyflow.json'
+$script:HeavyflowEfforts = @('low', 'medium', 'high', 'xhigh', 'max')
+
+function Set-Utf8Console
+{
+    # gh prints UTF-8; Windows PowerShell 5.1 would otherwise decode it, and
+    # encode this script's own output, with the console's legacy code page.
+    try
+    {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    }
+    catch
+    {
+        # No console is attached; nothing to set.
+    }
+}
+
+function Get-PropertyValue
+{
+    # Reads an optional property of an object parsed from JSON. A list comes
+    # back as PowerShell returns any list: nothing when empty, the item itself
+    # when there is one. Callers that expect a list wrap the call in @().
+    param($Object, [string] $Name, $Default = $null)
+
+    if ($null -eq $Object)
+    {
+        return $Default
+    }
+    $value = $null
+    if ($Object -is [System.Collections.IDictionary])
+    {
+        if ($Object.Contains($Name))
+        {
+            $value = $Object[$Name]
+        }
+    }
+    else
+    {
+        $property = $Object.PSObject.Properties[$Name]
+        if ($null -ne $property)
+        {
+            $value = $property.Value
+        }
+    }
+    if ($null -eq $value)
+    {
+        return $Default
+    }
+    return $value
+}
+
+function ConvertTo-JsonText
+{
+    param($InputObject)
+
+    return (ConvertTo-Json -InputObject $InputObject -Depth 20)
+}
+
+function Write-Utf8File
+{
+    # UTF-8 without a byte-order mark, with LF line endings.
+    param([string] $Path, [string] $Text)
+
+    [System.IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# ---------------------------------------------------------------------------
+# Project config
+# ---------------------------------------------------------------------------
+
+function Get-RepositoryRoot
+{
+    # The project folder that contains -Start: the nearest folder holding the
+    # heavyflow config, otherwise the nearest folder with a .git entry, which
+    # is a repository or one of its worktrees.
+    param([string] $Start = '')
+
+    if (-not $Start)
+    {
+        $Start = (Get-Location).Path
+    }
+    $first = [System.IO.Path]::GetFullPath($Start)
+    foreach ($marker in @($script:HeavyflowConfigFile, '.git'))
+    {
+        $folder = $first
+        while ($folder)
+        {
+            if (Test-Path -LiteralPath (Join-Path $folder $marker))
+            {
+                return $folder
+            }
+            $parent = [System.IO.Path]::GetDirectoryName($folder)
+            if ((-not $parent) -or ($parent -eq $folder))
+            {
+                break
+            }
+            $folder = $parent
+        }
+    }
+    return $first
+}
+
+function Get-HeavyflowDefault
+{
+    # Every key of the config with its default. {root} is the documentation
+    # folder, so document paths follow it unless the project sets them.
+    param([string] $DocumentsRoot = 'Documentation')
+
+    $json = @'
+{
+  "version": 1,
+  "repository": { "owner": "", "name": "", "baseBranch": "main" },
+  "project": {
+    "owner": "",
+    "number": 0,
+    "title": "",
+    "statuses": { "todo": "Todo", "inProgress": "In progress", "decisionNeeded": "Decision needed", "done": "Done" },
+    "fields": { "system": "System", "trackerId": "Tracker ID", "startDate": "Start date", "targetDate": "Target date" }
+  },
+  "tracker": {
+    "files": ["{root}/ImplementationTracker.md"],
+    "summary": "{root}/ProjectTracker.md",
+    "idPattern": "[A-Z][0-9]+",
+    "milestones": [],
+    "priorityLabels": []
+  },
+  "documents": {
+    "root": "{root}",
+    "charter": "AGENTS.md",
+    "readFirst": ["AGENTS.md", "{root}/README.md", "{root}/Conventions.md", "{root}/DevelopmentSetup.md"],
+    "teamWorkflow": "{root}/TeamWorkflow.md",
+    "orchestratorGuide": "{root}/OrchestratorGuide.md",
+    "reviewAgainst": ["AGENTS.md", "{root}/Conventions.md", "{root}/TeamWorkflow.md"],
+    "reviewFocus": "",
+    "linkCheckRoots": ["{root}", "AGENTS.md"]
+  },
+  "validation": { "commands": [] },
+  "checks": { "projectChecks": "", "excludedPaths": [".git", "out", "build", "node_modules"] },
+  "merge": { "requiredChecks": [] },
+  "models": {
+    "preferred": ["Opus 5.5", "Fable"],
+    "minimumEffort": "high",
+    "maximumEffort": "max",
+    "reviewer": { "model": "fable", "effort": "xhigh" }
+  },
+  "orchestrator": { "decisionsThrough": "orchestrator" },
+  "protectedPaths": [],
+  "setup": { "completedPhases": [] }
+}
+'@
+    return ($json.Replace('{root}', $DocumentsRoot) | ConvertFrom-Json)
+}
+
+function Merge-ConfigObject
+{
+    # Values of -Actual win; keys it lacks take the default. Arrays are
+    # replaced as a whole, never merged.
+    param($Default, $Actual)
+
+    if ($null -eq $Actual)
+    {
+        if ($Default -is [array])
+        {
+            return , $Default
+        }
+        return $Default
+    }
+    $bothObjects = ($Default -is [System.Management.Automation.PSCustomObject]) -and
+        ($Actual -is [System.Management.Automation.PSCustomObject])
+    if (-not $bothObjects)
+    {
+        if ($Actual -is [array])
+        {
+            return , $Actual
+        }
+        return $Actual
+    }
+
+    $result = New-Object psobject
+    foreach ($property in $Default.PSObject.Properties)
+    {
+        $actualProperty = $Actual.PSObject.Properties[$property.Name]
+        $actualValue = $null
+        if ($null -ne $actualProperty)
+        {
+            $actualValue = $actualProperty.Value
+        }
+        $value = Merge-ConfigObject $property.Value $actualValue
+        Add-Member -InputObject $result -MemberType NoteProperty -Name $property.Name -Value $value
+    }
+    foreach ($property in $Actual.PSObject.Properties)
+    {
+        if ($null -eq $result.PSObject.Properties[$property.Name])
+        {
+            Add-Member -InputObject $result -MemberType NoteProperty -Name $property.Name -Value $property.Value
+        }
+    }
+    return $result
+}
+
+function Read-HeavyflowConfig
+{
+    # Returns the project's config with defaults applied, or $null when the
+    # project has no config file. Throws when the file is not valid JSON.
+    param([Parameter(Mandatory = $true)] [string] $Root)
+
+    $path = Join-Path $Root $script:HeavyflowConfigFile
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf))
+    {
+        return $null
+    }
+    $text = [System.IO.File]::ReadAllText($path)
+    try
+    {
+        $actual = $text | ConvertFrom-Json
+    }
+    catch
+    {
+        throw "$($script:HeavyflowConfigFile) is not valid JSON: $($_.Exception.Message)"
+    }
+
+    $documentsRoot = 'Documentation'
+    $documents = Get-PropertyValue $actual 'documents'
+    $configuredRoot = Get-PropertyValue $documents 'root'
+    if ($configuredRoot)
+    {
+        $documentsRoot = ([string]$configuredRoot).Replace('\', '/').TrimEnd('/')
+    }
+    $config = Merge-ConfigObject (Get-HeavyflowDefault -DocumentsRoot $documentsRoot) $actual
+
+    # The Project belongs to the repository's owner unless the config says otherwise.
+    if (-not $config.project.owner)
+    {
+        $config.project.owner = $config.repository.owner
+    }
+    return $config
+}
+
+function Test-ConfigValueSet
+{
+    # A value is set when it is not empty and is not a template placeholder
+    # such as <owner>.
+    param($Value)
+
+    $text = [string]$Value
+    return ($text -and ($text -notmatch '[<>]'))
+}
+
+function Test-HeavyflowConfig
+{
+    # Returns the problems found, as text; none means the config is usable.
+    # -Require names the groups of values the caller needs: repository,
+    # project, tracker.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [Parameter(Mandatory = $true)] [string] $Root,
+        [string[]] $Require = @()
+    )
+
+    $problems = @()
+    if ([string]$Config.version -ne '1')
+    {
+        $problems += "version is '$($Config.version)'; this plugin reads version 1"
+    }
+
+    try
+    {
+        [void][regex]::new([string]$Config.tracker.idPattern)
+    }
+    catch
+    {
+        $problems += "tracker.idPattern is not a valid regular expression: $($Config.tracker.idPattern)"
+    }
+
+    if (@('orchestrator', 'sub-session') -notcontains [string]$Config.orchestrator.decisionsThrough)
+    {
+        $problems += "orchestrator.decisionsThrough must be 'orchestrator' or 'sub-session'"
+    }
+
+    $minimum = [array]::IndexOf($script:HeavyflowEfforts, [string]$Config.models.minimumEffort)
+    $maximum = [array]::IndexOf($script:HeavyflowEfforts, [string]$Config.models.maximumEffort)
+    if (($minimum -lt 0) -or ($maximum -lt 0))
+    {
+        $problems += "models.minimumEffort and models.maximumEffort must each be one of: $($script:HeavyflowEfforts -join ', ')"
+    }
+    elseif ($minimum -gt $maximum)
+    {
+        $problems += 'models.minimumEffort is higher than models.maximumEffort'
+    }
+    if ([array]::IndexOf($script:HeavyflowEfforts, [string]$Config.models.reviewer.effort) -lt 0)
+    {
+        $problems += "models.reviewer.effort must be one of: $($script:HeavyflowEfforts -join ', ')"
+    }
+
+    foreach ($command in @($Config.validation.commands))
+    {
+        if ((-not (Get-PropertyValue $command 'name')) -or (-not (Get-PropertyValue $command 'run')))
+        {
+            $problems += 'every entry of validation.commands needs a name and a run value'
+        }
+    }
+    foreach ($rule in @($Config.protectedPaths))
+    {
+        if ((-not (Get-PropertyValue $rule 'pattern')) -or (-not (Get-PropertyValue $rule 'reason')))
+        {
+            $problems += 'every entry of protectedPaths needs a pattern and a reason'
+        }
+    }
+    foreach ($milestone in @($Config.tracker.milestones))
+    {
+        $name = Get-PropertyValue $milestone 'name'
+        if (-not $name)
+        {
+            $problems += 'every entry of tracker.milestones needs a name'
+            continue
+        }
+        $dueOn = Get-PropertyValue $milestone 'dueOn'
+        if ($dueOn -and ([string]$dueOn -notmatch '^\d{4}-\d{2}-\d{2}$'))
+        {
+            $problems += "tracker.milestones: dueOn of '$name' must be a date written as YYYY-MM-DD"
+        }
+    }
+
+    if ($Require -contains 'repository')
+    {
+        if (-not (Test-ConfigValueSet $Config.repository.owner))
+        {
+            $problems += 'repository.owner is not set'
+        }
+        if (-not (Test-ConfigValueSet $Config.repository.name))
+        {
+            $problems += 'repository.name is not set'
+        }
+        if (-not (Test-ConfigValueSet $Config.repository.baseBranch))
+        {
+            $problems += 'repository.baseBranch is not set'
+        }
+    }
+    if ($Require -contains 'project')
+    {
+        if (-not (Test-ConfigValueSet $Config.project.owner))
+        {
+            $problems += 'project.owner is not set'
+        }
+        $number = 0
+        if ((-not [int]::TryParse([string]$Config.project.number, [ref]$number)) -or ($number -le 0))
+        {
+            $problems += 'project.number is not set; it is written when the GitHub Project is created'
+        }
+    }
+    if ($Require -contains 'tracker')
+    {
+        $files = @($Config.tracker.files)
+        if ($files.Count -eq 0)
+        {
+            $problems += 'tracker.files lists no tracker document'
+        }
+        foreach ($file in $files)
+        {
+            if (-not (Test-Path -LiteralPath (Join-Path $Root $file) -PathType Leaf))
+            {
+                $problems += "tracker.files names '$file', which does not exist"
+            }
+        }
+    }
+    return $problems
+}
+
+# ---------------------------------------------------------------------------
+# Trackers
+# ---------------------------------------------------------------------------
+
+function Split-MarkdownRow
+{
+    param([string] $Text)
+
+    $cells = $Text.Trim().Split('|')
+    # A row "| a | b |" splits into an empty first and last element.
+    $result = @()
+    for ($index = 1; $index -lt ($cells.Length - 1); $index++)
+    {
+        $result += $cells[$index].Trim()
+    }
+    return , $result
+}
+
+function Get-TrackerItem
+{
+    # The items of one tracker document, in file order. An item is a table
+    # row whose first cell is a tracker ID, in a table whose header starts
+    # with an ID column. Columns are found by their header names.
+    param(
+        [Parameter(Mandatory = $true)] [string] $Path,
+        [string] $IdPattern = '[A-Z][0-9]+'
+    )
+
+    $lines = @(Get-Content -LiteralPath $Path -Encoding UTF8)
+    $rowPattern = '^\|\s*(?:' + $IdPattern + ')\s*\|'
+    $section = ''
+    $columns = $null
+    $items = @()
+
+    for ($index = 0; $index -lt $lines.Count; $index++)
+    {
+        $text = $lines[$index]
+        if ($text -match '^##\s+(.+?)\s*$')
+        {
+            $section = $Matches[1]
+            $columns = $null
+            continue
+        }
+        if ($text -match '^\|\s*ID\s*\|')
+        {
+            $columns = Split-MarkdownRow $text
+            continue
+        }
+        if (($null -eq $columns) -or ($text -cnotmatch $rowPattern))
+        {
+            continue
+        }
+
+        $cells = Split-MarkdownRow $text
+        $values = @{}
+        for ($column = 0; $column -lt $columns.Length; $column++)
+        {
+            $value = ''
+            if ($column -lt $cells.Length)
+            {
+                $value = $cells[$column]
+            }
+            $values[$columns[$column]] = $value
+        }
+
+        $dependsOn = @()
+        if ($values.ContainsKey('Depends on'))
+        {
+            foreach ($part in $values['Depends on'].Split(','))
+            {
+                $trimmed = $part.Trim()
+                if ($trimmed)
+                {
+                    $dependsOn += $trimmed
+                }
+            }
+        }
+
+        $status = $null
+        if ($values.ContainsKey('Status'))
+        {
+            $status = $values['Status']
+        }
+
+        $issue = $null
+        if ($values.ContainsKey('Issue') -and ($values['Issue'] -match '#([0-9]+)'))
+        {
+            $issue = [int]$Matches[1]
+        }
+
+        $milestone = ''
+        if ($values.ContainsKey('Milestone'))
+        {
+            $milestone = $values['Milestone']
+        }
+        $reference = ''
+        if ($values.ContainsKey('Reference'))
+        {
+            $reference = $values['Reference']
+        }
+        $title = ''
+        if ($values.ContainsKey('Item'))
+        {
+            $title = $values['Item']
+        }
+
+        $items += [pscustomobject]@{
+            Id = $values['ID']
+            Title = $title
+            Section = $section
+            Milestone = $milestone
+            Status = $status
+            DependsOn = $dependsOn
+            Reference = $reference
+            Issue = $issue
+            HasIssueColumn = $values.ContainsKey('Issue')
+            Line = $index + 1
+        }
+    }
+
+    return $items
+}
+
+function Get-ProjectTrackerItem
+{
+    # The items of every tracker document the config lists, each with the
+    # repository-relative path of its document.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [Parameter(Mandatory = $true)] [string] $Root
+    )
+
+    $all = @()
+    foreach ($file in @($Config.tracker.files))
+    {
+        $path = Join-Path $Root $file
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf))
+        {
+            continue
+        }
+        foreach ($item in @(Get-TrackerItem -Path $path -IdPattern ([string]$Config.tracker.idPattern)))
+        {
+            Add-Member -InputObject $item -MemberType NoteProperty -Name File -Value ([string]$file).Replace('\', '/')
+            $all += $item
+        }
+    }
+    return $all
+}
+
+# ---------------------------------------------------------------------------
+# GitHub CLI
+# ---------------------------------------------------------------------------
+
+function ConvertTo-NativeArgument
+{
+    # Windows PowerShell 5.1 drops the double quotes inside an argument it
+    # passes to a native command unless they are escaped.
+    param([string] $Value)
+
+    if ($PSVersionTable.PSVersion.Major -lt 7)
+    {
+        return $Value.Replace('"', '\"')
+    }
+    return $Value
+}
+
+function Invoke-GhText
+{
+    # Runs gh and returns its standard output as text. Throws, with gh's own
+    # message, when gh is missing or fails.
+    param(
+        [Parameter(Mandatory = $true)] [string[]] $Arguments,
+        [string] $Location = ''
+    )
+
+    if (-not (Get-Command -Name 'gh' -ErrorAction SilentlyContinue))
+    {
+        throw 'The GitHub CLI (gh) is not installed or is not on PATH.'
+    }
+    $nativeArguments = @($Arguments | ForEach-Object { ConvertTo-NativeArgument $_ })
+    $errorFile = [System.IO.Path]::GetTempFileName()
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    if ($Location)
+    {
+        Push-Location -LiteralPath $Location
+    }
+    try
+    {
+        # Standard error goes to a file: gh writes notices there, which must
+        # not end up inside the JSON, and 5.1 would turn them into errors.
+        $output = @(& gh @nativeArguments 2>$errorFile | ForEach-Object { [string]$_ })
+        $exitCode = $LASTEXITCODE
+        $errorText = ''
+        if (Test-Path -LiteralPath $errorFile)
+        {
+            $errorText = ([System.IO.File]::ReadAllText($errorFile)).Trim()
+        }
+    }
+    finally
+    {
+        if ($Location)
+        {
+            Pop-Location
+        }
+        $ErrorActionPreference = $previousPreference
+        Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+    }
+    if ($exitCode -ne 0)
+    {
+        throw "gh $($Arguments -join ' ') failed: $errorText"
+    }
+    return ($output -join "`n")
+}
+
+function Invoke-GhJson
+{
+    param(
+        [Parameter(Mandatory = $true)] [string[]] $Arguments,
+        [string] $Location = ''
+    )
+
+    $text = Invoke-GhText -Arguments $Arguments -Location $Location
+    if (-not $text)
+    {
+        return $null
+    }
+    return , ($text | ConvertFrom-Json)
+}
+
+function Get-GitHubState
+{
+    # Everything the item report needs from GitHub, read in a few calls:
+    # issues, open pull requests, the Project with its items and fields, and
+    # the signed-in user.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [string] $Location = ''
+    )
+
+    $repository = "$($Config.repository.owner)/$($Config.repository.name)"
+    $projectOwner = [string]$Config.project.owner
+    $projectNumber = [string]$Config.project.number
+
+    $issues = Invoke-GhJson -Location $Location -Arguments @('issue', 'list', '--repo', $repository, '--state', 'all',
+        '--limit', '2000', '--json', 'number,title,state,assignees,milestone,body,url,labels')
+    $pullRequests = Invoke-GhJson -Location $Location -Arguments @('pr', 'list', '--repo', $repository, '--state', 'open',
+        '--limit', '200', '--json', 'number,title,headRefName,isDraft,url,closingIssuesReferences')
+    $projectList = Invoke-GhJson -Location $Location -Arguments @('project', 'list', '--owner', $projectOwner,
+        '--format', 'json', '--limit', '100')
+    $project = $null
+    foreach ($candidate in @(Get-PropertyValue $projectList 'projects' @()))
+    {
+        if ([string]$candidate.number -eq $projectNumber)
+        {
+            $project = $candidate
+        }
+    }
+    if ($null -eq $project)
+    {
+        throw "GitHub Project $projectNumber of $projectOwner was not found. Check project.owner and project.number, and that gh has the project scope (gh auth refresh -s project)."
+    }
+    $itemList = Invoke-GhJson -Location $Location -Arguments @('project', 'item-list', $projectNumber, '--owner', $projectOwner,
+        '--format', 'json', '--limit', '2000')
+    $fieldList = Invoke-GhJson -Location $Location -Arguments @('project', 'field-list', $projectNumber, '--owner', $projectOwner,
+        '--format', 'json', '--limit', '100')
+    $viewer = (Invoke-GhText -Location $Location -Arguments @('api', 'user', '--jq', '.login')).Trim()
+
+    return [pscustomobject]@{
+        issues = @($issues)
+        pullRequests = @($pullRequests)
+        project = $project
+        items = @(Get-PropertyValue $itemList 'items' @())
+        fields = @(Get-PropertyValue $fieldList 'fields' @())
+        viewer = $viewer
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Item report: what is ready, in progress, and blocked
+# ---------------------------------------------------------------------------
+
+function Get-StatusEditTarget
+{
+    # The identifiers a status change needs: the Project, its Status field,
+    # and the option behind each configured status name.
+    param([Parameter(Mandatory = $true)] $Config, [Parameter(Mandatory = $true)] $State)
+
+    $statusField = $null
+    foreach ($field in @($State.fields))
+    {
+        if ([string](Get-PropertyValue $field 'name') -eq 'Status')
+        {
+            $statusField = $field
+        }
+    }
+    $options = [ordered]@{}
+    foreach ($key in @('todo', 'inProgress', 'decisionNeeded', 'done'))
+    {
+        $name = [string]$Config.project.statuses.$key
+        $optionId = $null
+        foreach ($option in @(Get-PropertyValue $statusField 'options' @()))
+        {
+            if ([string]$option.name -eq $name)
+            {
+                $optionId = [string]$option.id
+            }
+        }
+        $options[$key] = [pscustomobject]@{ name = $name; optionId = $optionId }
+    }
+    return [pscustomobject]@{
+        owner = [string]$Config.project.owner
+        number = [int]$Config.project.number
+        projectId = [string](Get-PropertyValue $State.project 'id' '')
+        statusFieldId = [string](Get-PropertyValue $statusField 'id' '')
+        statuses = [pscustomobject]$options
+    }
+}
+
+function Get-WorkflowItemReport
+{
+    # One report per tracker item: its issue, dependencies, Project status,
+    # open pull requests, and whether it is ready to start, with every reason
+    # it is not. -Id limits the report to one item, which need not be in a
+    # tracker as long as its issue exists.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [object[]] $TrackerItems = @(),
+        [Parameter(Mandatory = $true)] $State,
+        [string] $Id = ''
+    )
+
+    $idPattern = [string]$Config.tracker.idPattern
+    $titlePattern = '^(' + $idPattern + '): '
+    $todo = [string]$Config.project.statuses.todo
+    $inProgress = [string]$Config.project.statuses.inProgress
+    $decisionNeeded = [string]$Config.project.statuses.decisionNeeded
+    $repository = "$($Config.repository.owner)/$($Config.repository.name)"
+    $priorityLabels = @($Config.tracker.priorityLabels)
+
+    $issueByNumber = @{}
+    $issueById = @{}
+    foreach ($issue in @($State.issues))
+    {
+        $issueByNumber[[int]$issue.number] = $issue
+        if ([string]$issue.title -cmatch $titlePattern)
+        {
+            $issueById[$Matches[1]] = $issue
+        }
+    }
+
+    $projectItemByIssue = @{}
+    foreach ($projectItem in @($State.items))
+    {
+        $content = Get-PropertyValue $projectItem 'content'
+        $number = Get-PropertyValue $content 'number'
+        if ($null -eq $number)
+        {
+            continue
+        }
+        # A Project can hold issues of several repositories.
+        $itemRepository = Get-PropertyValue $content 'repository'
+        if ($itemRepository -and (([string]$itemRepository).ToLowerInvariant() -ne $repository.ToLowerInvariant()))
+        {
+            continue
+        }
+        $projectItemByIssue[[int]$number] = $projectItem
+    }
+
+    $selected = @($TrackerItems)
+    if ($Id)
+    {
+        $selected = @($TrackerItems | Where-Object { $_.Id -ceq $Id })
+        if ($selected.Count -eq 0)
+        {
+            $selected = @([pscustomobject]@{
+                    Id = $Id; Title = ''; Section = ''; Milestone = ''; Status = $null; DependsOn = @()
+                    Reference = ''; Issue = $null; HasIssueColumn = $false; Line = 0; File = ''
+                })
+        }
+    }
+
+    $reports = @()
+    foreach ($item in $selected)
+    {
+        $reasons = @()
+        if (-not $item.File)
+        {
+            $reasons += "$($item.Id) has no row in a tracker document"
+        }
+
+        $issue = $null
+        if ($issueById.ContainsKey($item.Id))
+        {
+            $issue = $issueById[$item.Id]
+        }
+        $issueReport = $null
+        $dependencies = @()
+        $pullRequests = @()
+        $projectReport = $null
+        $reference = [string]$item.Reference
+        $isPriority = $false
+        # Not named $state: PowerShell variable names ignore case, so that
+        # would overwrite the -State parameter.
+        $itemState = 'blocked'
+
+        if ($null -eq $issue)
+        {
+            $reasons += "no issue titled '$($item.Id): ...' exists"
+        }
+        else
+        {
+            $number = [int]$issue.number
+            $assignees = @(@(Get-PropertyValue $issue 'assignees' @()) | ForEach-Object { [string]$_.login })
+            $labels = @(@(Get-PropertyValue $issue 'labels' @()) | ForEach-Object { [string]$_.name })
+            $milestone = [string](Get-PropertyValue (Get-PropertyValue $issue 'milestone') 'title' '')
+            $body = [string](Get-PropertyValue $issue 'body' '')
+            $isClosed = ([string]$issue.state -eq 'CLOSED')
+            foreach ($label in $labels)
+            {
+                if ($priorityLabels -contains $label)
+                {
+                    $isPriority = $true
+                }
+            }
+            $issueReport = [pscustomobject]@{
+                number = $number
+                title = [string]$issue.title
+                state = [string]$issue.state
+                url = [string](Get-PropertyValue $issue 'url' '')
+                assignees = $assignees
+                milestone = $milestone
+                labels = $labels
+            }
+
+            if ($isClosed)
+            {
+                $reasons += "issue #$number is closed"
+            }
+            if ($assignees.Count -gt 0)
+            {
+                $reasons += "issue #$number is assigned to $($assignees -join ', ')"
+            }
+
+            # Dependencies: the issue's "Depends on:" line, which the roadmap
+            # check keeps equal to the tracker; the tracker row otherwise.
+            $dependencyNumbers = @()
+            if ($body -match '(?m)^Depends on: *(.*?)\s*$')
+            {
+                $dependencyNumbers = @([regex]::Matches($Matches[1], '#([0-9]+)') | ForEach-Object { [int]$_.Groups[1].Value })
+            }
+            else
+            {
+                foreach ($dependencyId in @($item.DependsOn))
+                {
+                    if ($issueById.ContainsKey($dependencyId))
+                    {
+                        $dependencyNumbers += [int]$issueById[$dependencyId].number
+                    }
+                    else
+                    {
+                        $reasons += "depends on $dependencyId, which has no issue"
+                    }
+                }
+            }
+            foreach ($dependencyNumber in $dependencyNumbers)
+            {
+                if (-not $issueByNumber.ContainsKey($dependencyNumber))
+                {
+                    $dependencies += [pscustomobject]@{ number = $dependencyNumber; title = ''; state = 'MISSING' }
+                    $reasons += "depends on #$dependencyNumber, which does not exist"
+                    continue
+                }
+                $dependency = $issueByNumber[$dependencyNumber]
+                $dependencies += [pscustomobject]@{
+                    number = $dependencyNumber
+                    title = [string]$dependency.title
+                    state = [string]$dependency.state
+                }
+                if ([string]$dependency.state -ne 'CLOSED')
+                {
+                    $reasons += "depends on #$dependencyNumber ($($dependency.title)), which is open"
+                }
+            }
+
+            if ($body -match '(?m)^Reference: *(.+?)\s*$')
+            {
+                $reference = $Matches[1]
+            }
+
+            foreach ($pullRequest in @($State.pullRequests))
+            {
+                $closes = @(@(Get-PropertyValue $pullRequest 'closingIssuesReferences' @()) | ForEach-Object { [int]$_.number })
+                $branch = [string](Get-PropertyValue $pullRequest 'headRefName' '')
+                $covers = ([string]$pullRequest.title).StartsWith("$($item.Id): ") -or
+                    $branch.Contains("/$($item.Id)-") -or ($closes -contains $number)
+                if ($covers)
+                {
+                    $pullRequests += [pscustomobject]@{
+                        number = [int]$pullRequest.number
+                        title = [string]$pullRequest.title
+                        headRefName = $branch
+                        isDraft = [bool](Get-PropertyValue $pullRequest 'isDraft' $false)
+                        url = [string](Get-PropertyValue $pullRequest 'url' '')
+                    }
+                    $reasons += "pull request #$($pullRequest.number) ('$($pullRequest.title)') already covers it"
+                }
+            }
+
+            $status = ''
+            if ($projectItemByIssue.ContainsKey($number))
+            {
+                $projectItem = $projectItemByIssue[$number]
+                $status = [string](Get-PropertyValue $projectItem 'status' '')
+                $projectReport = [pscustomobject]@{ itemId = [string]$projectItem.id; status = $status }
+                if ($status -ne $todo)
+                {
+                    $reasons += "its Project status is '$status', not '$todo'"
+                }
+            }
+            else
+            {
+                $reasons += "issue #$number is not in Project $($Config.project.number)"
+            }
+
+            if ($isClosed)
+            {
+                $itemState = 'done'
+            }
+            elseif (($status -eq $inProgress) -or ($assignees.Count -gt 0) -or ($pullRequests.Count -gt 0))
+            {
+                $itemState = 'inProgress'
+            }
+            elseif ($status -eq $decisionNeeded)
+            {
+                $itemState = 'decisionNeeded'
+            }
+        }
+
+        $ready = ($reasons.Count -eq 0)
+        if ($ready)
+        {
+            $itemState = 'ready'
+        }
+        $reports += [pscustomobject]@{
+            id = [string]$item.Id
+            title = [string]$item.Title
+            system = [string]$item.Section
+            milestone = [string]$item.Milestone
+            trackerFile = [string]$item.File
+            state = $itemState
+            ready = $ready
+            reasons = @($reasons)
+            priority = $isPriority
+            issue = $issueReport
+            dependsOn = @($dependencies)
+            reference = $reference
+            project = $projectReport
+            openPullRequests = @($pullRequests)
+        }
+    }
+    return $reports
+}
+
+# ---------------------------------------------------------------------------
+# Merge gate
+# ---------------------------------------------------------------------------
+
+function Get-MergeGateReport
+{
+    # Evaluates every condition a pull request must meet before it is merged.
+    # -PullRequest is the object "gh pr view --json ..." returns; -Collaborators
+    # lists the repository's collaborator logins.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [Parameter(Mandatory = $true)] $PullRequest,
+        [string[]] $Collaborators = @()
+    )
+
+    $conditions = @()
+    $author = [string](Get-PropertyValue (Get-PropertyValue $PullRequest 'author') 'login' '')
+    $headCommit = [string](Get-PropertyValue $PullRequest 'headRefOid' '')
+
+    $prState = [string](Get-PropertyValue $PullRequest 'state' 'OPEN')
+    $conditions += [pscustomobject]@{
+        name = 'open'; pass = ($prState -eq 'OPEN'); detail = "the pull request is $($prState.ToLowerInvariant())"
+    }
+
+    $isDraft = [bool](Get-PropertyValue $PullRequest 'isDraft' $false)
+    $draftDetail = 'it is ready for review'
+    if ($isDraft)
+    {
+        $draftDetail = 'it is still a draft'
+    }
+    $conditions += [pscustomobject]@{ name = 'not a draft'; pass = (-not $isDraft); detail = $draftDetail }
+
+    $mergeable = [string](Get-PropertyValue $PullRequest 'mergeable' 'UNKNOWN')
+    $conditions += [pscustomobject]@{
+        name = 'mergeable'; pass = ($mergeable -eq 'MERGEABLE'); detail = "GitHub reports $mergeable"
+    }
+
+    # Checks: for each check name, only its latest run on the latest commit counts.
+    $latest = @{}
+    foreach ($check in @(Get-PropertyValue $PullRequest 'statusCheckRollup' @()))
+    {
+        $name = [string](Get-PropertyValue $check 'name' '')
+        if (-not $name)
+        {
+            $name = [string](Get-PropertyValue $check 'context' '')
+        }
+        $time = [string](Get-PropertyValue $check 'startedAt' '')
+        if (-not $time)
+        {
+            $time = [string](Get-PropertyValue $check 'completedAt' '')
+        }
+        if ((-not $latest.ContainsKey($name)) -or ([string]::CompareOrdinal($time, $latest[$name].time) -ge 0))
+        {
+            $latest[$name] = [pscustomobject]@{ time = $time; check = $check }
+        }
+    }
+    $checkProblems = @()
+    $outcomes = @{}
+    foreach ($name in @($latest.Keys | Sort-Object))
+    {
+        $check = $latest[$name].check
+        $outcome = [string](Get-PropertyValue $check 'conclusion' '')
+        if (-not $outcome)
+        {
+            # A commit status has a state instead of a conclusion.
+            $outcome = [string](Get-PropertyValue $check 'state' '')
+        }
+        $status = [string](Get-PropertyValue $check 'status' '')
+        if ($status -and ($status -ne 'COMPLETED'))
+        {
+            $outcome = $status
+        }
+        $outcomes[$name] = $outcome
+        if (@('SUCCESS', 'NEUTRAL', 'SKIPPED') -notcontains $outcome)
+        {
+            $checkProblems += "'$name' is $outcome"
+        }
+    }
+    foreach ($required in @($Config.merge.requiredChecks))
+    {
+        if (-not $outcomes.ContainsKey([string]$required))
+        {
+            $checkProblems += "required check '$required' has not run on the latest commit"
+        }
+        elseif ($outcomes[[string]$required] -ne 'SUCCESS')
+        {
+            if ($checkProblems -notcontains "'$required' is $($outcomes[[string]$required])")
+            {
+                $checkProblems += "required check '$required' is $($outcomes[[string]$required])"
+            }
+        }
+    }
+    $checkDetail = "$($latest.Count) check(s) passed on the latest commit"
+    if ($checkProblems.Count -gt 0)
+    {
+        $checkDetail = $checkProblems -join '; '
+    }
+    $conditions += [pscustomobject]@{ name = 'checks'; pass = ($checkProblems.Count -eq 0); detail = $checkDetail }
+
+    # Approval: another developer's review when there is one, otherwise a
+    # clean reviewer report posted on the pull request.
+    $mode = 'solo'
+    if (@($Collaborators).Count -ge 2)
+    {
+        $mode = 'two-developer'
+    }
+    $approvalPass = $false
+    $approvalDetail = ''
+    if (@($Collaborators).Count -eq 0)
+    {
+        $approvalDetail = 'the list of collaborators could not be read, so the gate cannot tell which approval applies'
+    }
+    elseif ($mode -eq 'two-developer')
+    {
+        $reviews = @(@(Get-PropertyValue $PullRequest 'reviews' @()) | Where-Object {
+                ([string](Get-PropertyValue (Get-PropertyValue $_ 'author') 'login' '') -ne $author) -and
+                (@('APPROVED', 'CHANGES_REQUESTED') -contains [string](Get-PropertyValue $_ 'state' ''))
+            } | Sort-Object { [string](Get-PropertyValue $_ 'submittedAt' '') })
+        if ($reviews.Count -eq 0)
+        {
+            $approvalDetail = 'no review by another developer approves it yet'
+        }
+        else
+        {
+            $last = $reviews[$reviews.Count - 1]
+            $reviewer = [string](Get-PropertyValue (Get-PropertyValue $last 'author') 'login' '')
+            if ([string]$last.state -eq 'APPROVED')
+            {
+                $approvalPass = $true
+                $approvalDetail = "approved by $reviewer"
+            }
+            else
+            {
+                $approvalDetail = "$reviewer requested changes after the last approval"
+            }
+        }
+    }
+    else
+    {
+        $commits = @(@(Get-PropertyValue $PullRequest 'commits' @()) | ForEach-Object { [string](Get-PropertyValue $_ 'oid' '') })
+        if ($headCommit)
+        {
+            $commits += $headCommit
+        }
+        $report = $null
+        $comments = @(@(Get-PropertyValue $PullRequest 'comments' @()) | Sort-Object { [string](Get-PropertyValue $_ 'createdAt' '') })
+        foreach ($comment in $comments)
+        {
+            $lines = @(([string](Get-PropertyValue $comment 'body' '')).Replace("`r", '') -split "`n")
+            if (($lines.Count -gt 0) -and ($lines[0].Trim() -match '^Reviewed ([0-9a-f]{7,40}) on .+ against .+$'))
+            {
+                $nonEmpty = @($lines | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                $report = [pscustomobject]@{ commit = $Matches[1]; result = $nonEmpty[$nonEmpty.Count - 1] }
+            }
+        }
+        if ($null -eq $report)
+        {
+            $approvalDetail = 'no reviewer report is posted on the pull request'
+        }
+        elseif (@($commits | Where-Object { $_.StartsWith($report.commit) }).Count -eq 0)
+        {
+            $approvalDetail = "the latest reviewer report is for commit $($report.commit), which is not a commit of this pull request"
+        }
+        elseif ($report.result -ne 'Result: clean')
+        {
+            $approvalDetail = "the latest reviewer report ends with '$($report.result)'"
+        }
+        else
+        {
+            $approvalPass = $true
+            $approvalDetail = "the latest reviewer report, for commit $($report.commit), is clean"
+        }
+    }
+    $conditions += [pscustomobject]@{ name = 'approval'; pass = $approvalPass; detail = $approvalDetail }
+
+    return [pscustomobject]@{
+        pullRequest = [pscustomobject]@{
+            number = [int](Get-PropertyValue $PullRequest 'number' 0)
+            title = [string](Get-PropertyValue $PullRequest 'title' '')
+            url = [string](Get-PropertyValue $PullRequest 'url' '')
+            headRefName = [string](Get-PropertyValue $PullRequest 'headRefName' '')
+            baseRefName = [string](Get-PropertyValue $PullRequest 'baseRefName' '')
+            headCommit = $headCommit
+            author = $author
+        }
+        mode = $mode
+        collaborators = @($Collaborators)
+        conditions = @($conditions)
+        pass = (@($conditions | Where-Object { -not $_.pass }).Count -eq 0)
+    }
+}

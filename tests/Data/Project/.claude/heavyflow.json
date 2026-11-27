@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "repository": { "owner": "example-owner", "name": "example-project" },
+  "project": { "number": 1, "title": "Example" },
+  "tracker": {
+    "milestones": [
+      { "name": "M1", "dueOn": "2030-01-31" },
+      { "name": "Later" }
+    ],
+    "priorityLabels": ["checkpoint"]
+  },
+  "validation": {
+    "commands": [
+      { "name": "Test", "run": "powershell -NoProfile -File Tests/Run.ps1" }
+    ]
+  },
+  "merge": { "requiredChecks": ["Repository checks"] }
+}

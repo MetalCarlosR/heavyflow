@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "repository": {
+    "owner": "<owner>",
+    "name": "<repository>",
+    "baseBranch": "main"
+  },
+  "project": {
+    "owner": "<owner>",
+    "number": 0,
+    "title": "<Project title>",
+    "statuses": {
+      "todo": "Todo",
+      "inProgress": "In progress",
+      "decisionNeeded": "Decision needed",
+      "done": "Done"
+    },
+    "fields": {
+      "system": "System",
+      "trackerId": "Tracker ID",
+      "startDate": "Start date",
+      "targetDate": "Target date"
+    }
+  },
+  "tracker": {
+    "files": ["Documentation/ImplementationTracker.md"],
+    "summary": "Documentation/ProjectTracker.md",
+    "idPattern": "[A-Z][0-9]+",
+    "milestones": [
+      { "name": "<first milestone>", "dueOn": "<YYYY-MM-DD>" },
+      { "name": "Later" }
+    ],
+    "priorityLabels": []
+  },
+  "documents": {
+    "root": "Documentation",
+    "charter": "AGENTS.md",
+    "readFirst": [
+      "AGENTS.md",
+      "Documentation/README.md",
+      "Documentation/Conventions.md",
+      "Documentation/DevelopmentSetup.md"
+    ],
+    "teamWorkflow": "Documentation/TeamWorkflow.md",
+    "orchestratorGuide": "Documentation/OrchestratorGuide.md",
+    "reviewAgainst": [
+      "AGENTS.md",
+      "Documentation/Conventions.md",
+      "Documentation/TeamWorkflow.md"
+    ],
+    "reviewFocus": "",
+    "linkCheckRoots": ["Documentation", "AGENTS.md"]
+  },
+  "validation": {
+    "commands": [
+      { "name": "<Build>", "run": "<build command>" },
+      { "name": "<Test>", "run": "<test command>" }
+    ]
+  },
+  "checks": {
+    "projectChecks": "",
+    "excludedPaths": [".git", "out", "build", "node_modules"]
+  },
+  "merge": {
+    "requiredChecks": ["Repository checks"]
+  },
+  "models": {
+    "preferred": ["Opus 5.5", "Fable"],
+    "minimumEffort": "high",
+    "maximumEffort": "max",
+    "reviewer": { "model": "fable", "effort": "xhigh" }
+  },
+  "orchestrator": {
+    "decisionsThrough": "orchestrator"
+  },
+  "protectedPaths": [],
+  "setup": {
+    "completedPhases": []
+  }
+}

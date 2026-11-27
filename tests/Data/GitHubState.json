@@ -1,0 +1,121 @@
+{
+  "issues": [
+    {
+      "number": 1,
+      "title": "A1: First alpha item",
+      "state": "CLOSED",
+      "assignees": [],
+      "milestone": { "title": "M1" },
+      "body": "Tracker ID: A1\nMilestone: M1\nSystem: Alpha\nDepends on: none\nReference: [Design](https://github.com/example-owner/example-project/blob/main/Documentation/Design.md)",
+      "url": "https://github.com/example-owner/example-project/issues/1",
+      "labels": []
+    },
+    {
+      "number": 2,
+      "title": "A2: Second alpha item",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": { "title": "M1" },
+      "body": "Tracker ID: A2\nMilestone: M1\nSystem: Alpha\nDepends on: #1\nReference: [Design](https://github.com/example-owner/example-project/blob/main/Documentation/Design.md)",
+      "url": "https://github.com/example-owner/example-project/issues/2",
+      "labels": []
+    },
+    {
+      "number": 3,
+      "title": "B1: Waits for the second alpha item",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": { "title": "M1" },
+      "body": "Tracker ID: B1\nDepends on: #2",
+      "url": "https://github.com/example-owner/example-project/issues/3",
+      "labels": []
+    },
+    {
+      "number": 4,
+      "title": "B2: Claimed and in progress",
+      "state": "OPEN",
+      "assignees": [{ "login": "dev-one" }],
+      "milestone": { "title": "M1" },
+      "body": "Tracker ID: B2\nDepends on: none",
+      "url": "https://github.com/example-owner/example-project/issues/4",
+      "labels": []
+    },
+    {
+      "number": 5,
+      "title": "B3: Delivered by another pull request",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": { "title": "M1" },
+      "body": "Tracker ID: B3\nDepends on: none",
+      "url": "https://github.com/example-owner/example-project/issues/5",
+      "labels": []
+    },
+    {
+      "number": 6,
+      "title": "C1: Needs a decision",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": { "title": "Later" },
+      "body": "Tracker ID: C1\nDepends on: none",
+      "url": "https://github.com/example-owner/example-project/issues/6",
+      "labels": [{ "name": "checkpoint" }]
+    },
+    {
+      "number": 7,
+      "title": "Fix a typo in the readme",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": null,
+      "body": "Not a tracker item.",
+      "url": "https://github.com/example-owner/example-project/issues/7",
+      "labels": []
+    },
+    {
+      "number": 8,
+      "title": "C3: Is not on the Project",
+      "state": "OPEN",
+      "assignees": [],
+      "milestone": { "title": "Later" },
+      "body": "Tracker ID: C3\nDepends on: none",
+      "url": "https://github.com/example-owner/example-project/issues/8",
+      "labels": []
+    }
+  ],
+  "pullRequests": [
+    {
+      "number": 20,
+      "title": "B2: Add the claimed item",
+      "headRefName": "dev/B2-claimed-item",
+      "isDraft": true,
+      "url": "https://github.com/example-owner/example-project/pull/20",
+      "closingIssuesReferences": [{ "number": 4 }, { "number": 5 }]
+    }
+  ],
+  "project": { "id": "PVT_example", "number": 1, "title": "Example" },
+  "items": [
+    { "id": "PVTI_1", "status": "Done", "content": { "type": "Issue", "number": 1, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_2", "status": "Todo", "content": { "type": "Issue", "number": 2, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_3", "status": "Todo", "content": { "type": "Issue", "number": 3, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_4", "status": "In progress", "content": { "type": "Issue", "number": 4, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_5", "status": "Todo", "content": { "type": "Issue", "number": 5, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_6", "status": "Decision needed", "content": { "type": "Issue", "number": 6, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_other", "status": "Done", "content": { "type": "Issue", "number": 2, "repository": "example-owner/another-project" } },
+    { "id": "PVTI_draft", "status": "Todo", "content": { "type": "DraftIssue", "title": "A draft without a number" } }
+  ],
+  "fields": [
+    { "id": "PVTF_title", "name": "Title", "type": "ProjectV2Field" },
+    {
+      "id": "PVTSSF_status",
+      "name": "Status",
+      "type": "ProjectV2SingleSelectField",
+      "options": [
+        { "id": "option_todo", "name": "Todo" },
+        { "id": "option_progress", "name": "In progress" },
+        { "id": "option_decision", "name": "Decision needed" },
+        { "id": "option_done", "name": "Done" }
+      ]
+    },
+    { "id": "PVTF_tracker", "name": "Tracker ID", "type": "ProjectV2Field" }
+  ],
+  "viewer": "dev-one"
+}
