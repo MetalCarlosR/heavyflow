@@ -93,10 +93,10 @@
   ],
   "project": { "id": "PVT_example", "number": 1, "title": "Example" },
   "items": [
-    { "id": "PVTI_1", "status": "Done", "content": { "type": "Issue", "number": 1, "repository": "example-owner/example-project" } },
-    { "id": "PVTI_2", "status": "Todo", "content": { "type": "Issue", "number": 2, "repository": "example-owner/example-project" } },
-    { "id": "PVTI_3", "status": "Todo", "content": { "type": "Issue", "number": 3, "repository": "example-owner/example-project" } },
-    { "id": "PVTI_4", "status": "In progress", "content": { "type": "Issue", "number": 4, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_1", "status": "Done", "target date": "2029-11-01", "content": { "type": "Issue", "number": 1, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_2", "status": "Todo", "target date": "2030-01-20", "content": { "type": "Issue", "number": 2, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_3", "status": "Todo", "start date": "2030-01-21", "target date": "2030-01-31", "content": { "type": "Issue", "number": 3, "repository": "example-owner/example-project" } },
+    { "id": "PVTI_4", "status": "In progress", "target date": "2029-12-01", "content": { "type": "Issue", "number": 4, "repository": "example-owner/example-project" } },
     { "id": "PVTI_5", "status": "Todo", "content": { "type": "Issue", "number": 5, "repository": "example-owner/example-project" } },
     { "id": "PVTI_6", "status": "Decision needed", "content": { "type": "Issue", "number": 6, "repository": "example-owner/example-project" } },
     { "id": "PVTI_other", "status": "Done", "content": { "type": "Issue", "number": 2, "repository": "example-owner/another-project" } },
@@ -115,7 +115,9 @@
         { "id": "option_done", "name": "Done" }
       ]
     },
-    { "id": "PVTF_tracker", "name": "Tracker ID", "type": "ProjectV2Field" }
+    { "id": "PVTF_tracker", "name": "Tracker ID", "type": "ProjectV2Field" },
+    { "id": "PVTF_start", "name": "Start date", "type": "ProjectV2Field" },
+    { "id": "PVTF_target", "name": "Target date", "type": "ProjectV2Field" }
   ],
   "viewer": "dev-one"
 }

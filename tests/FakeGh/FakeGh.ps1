@@ -94,7 +94,7 @@ function Set-Value
 # Split the arguments into options with their values, flags, and the rest.
 $valueOptions = @('--json', '--jq', '--state', '--limit', '--search', '--repo', '--title', '--body-file', '--body', '--base',
     '--head', '--milestone', '--add-assignee', '--add-reviewer', '--owner', '--format', '--id', '--project-id', '--field-id',
-    '--single-select-option-id', '--text', '--url', '--name', '--data-type', '--single-select-options', '--reason',
+    '--single-select-option-id', '--text', '--date', '--url', '--name', '--data-type', '--single-select-options', '--reason',
     '--subject', '-f', '-F', '-X', '--method', '--commit', '--label', '--color', '--description')
 $options = @{}
 $flags = @()
@@ -598,6 +598,18 @@ switch ("$group $command".Trim())
             Stop-Fake "project item-edit: field $(Get-Option '--field-id') does not exist"
         }
         $value = Get-Option '--text'
+        if ($options.ContainsKey('--date'))
+        {
+            $value = Get-Option '--date'
+            if ($value -notmatch '^\d{4}-\d{2}-\d{2}$')
+            {
+                Stop-Fake "project item-edit: '$value' is not a date"
+            }
+        }
+        if ($flags -ccontains '--clear')
+        {
+            $value = $null
+        }
         if ($options.ContainsKey('--single-select-option-id'))
         {
             $value = $null
@@ -613,13 +625,20 @@ switch ("$group $command".Trim())
                 Stop-Fake "project item-edit: option $(Get-Option '--single-select-option-id') does not exist in field $($field.name)"
             }
         }
-        if ([string]$field.name -eq 'Status')
+        # The real CLI names a field's value after the field, with only its
+        # first letter in lower case: "Tracker ID" becomes "tracker ID".
+        $fieldName = [string]$field.name
+        $key = $fieldName.Substring(0, 1).ToLowerInvariant() + $fieldName.Substring(1)
+        if ($null -eq $value)
         {
-            Set-Value $item 'status' $value
+            if ($null -ne $item.PSObject.Properties[$key])
+            {
+                $item.PSObject.Properties.Remove($key)
+            }
         }
         else
         {
-            Set-Value $item ([string]$field.name).ToLowerInvariant() $value
+            Set-Value $item $key $value
         }
         Save-State
         Write-Json ([pscustomobject]@{ id = $itemId })

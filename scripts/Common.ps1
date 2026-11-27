@@ -740,12 +740,26 @@ function Get-StatusEditTarget
         }
         $options[$key] = [pscustomobject]@{ name = $name; optionId = $optionId }
     }
+    $dateFieldIds = @{}
+    foreach ($key in @('startDate', 'targetDate'))
+    {
+        $dateFieldIds[$key] = ''
+        foreach ($field in @($State.fields))
+        {
+            if ([string](Get-PropertyValue $field 'name') -eq [string]$Config.project.fields.$key)
+            {
+                $dateFieldIds[$key] = [string](Get-PropertyValue $field 'id' '')
+            }
+        }
+    }
     return [pscustomobject]@{
         owner = [string]$Config.project.owner
         number = [int]$Config.project.number
         projectId = [string](Get-PropertyValue $State.project 'id' '')
         statusFieldId = [string](Get-PropertyValue $statusField 'id' '')
         statuses = [pscustomobject]$options
+        startDateFieldId = $dateFieldIds['startDate']
+        targetDateFieldId = $dateFieldIds['targetDate']
     }
 }
 
@@ -759,9 +773,16 @@ function Get-WorkflowItemReport
         [Parameter(Mandatory = $true)] $Config,
         [object[]] $TrackerItems = @(),
         [Parameter(Mandatory = $true)] $State,
-        [string] $Id = ''
+        [string] $Id = '',
+        # The day an item counts as overdue against, as YYYY-MM-DD; today
+        # when empty. Tests give a fixed day.
+        [string] $Today = ''
     )
 
+    if (-not $Today)
+    {
+        $Today = (Get-Date).ToString('yyyy-MM-dd')
+    }
     $idPattern = [string]$Config.tracker.idPattern
     $titlePattern = '^(' + $idPattern + '): '
     $todo = [string]$Config.project.statuses.todo
@@ -835,6 +856,7 @@ function Get-WorkflowItemReport
         # Not named $state: PowerShell variable names ignore case, so that
         # would overwrite the -State parameter.
         $itemState = 'blocked'
+        $isOverdue = $false
 
         if ($null -eq $issue)
         {
@@ -944,7 +966,14 @@ function Get-WorkflowItemReport
             {
                 $projectItem = $projectItemByIssue[$number]
                 $status = [string](Get-PropertyValue $projectItem 'status' '')
-                $projectReport = [pscustomobject]@{ itemId = [string]$projectItem.id; status = $status }
+                # gh names a field's value after the field; property names
+                # ignore case, so "Target date" finds "target date".
+                $startDate = [string](Get-PropertyValue $projectItem ([string]$Config.project.fields.startDate) '')
+                $targetDate = [string](Get-PropertyValue $projectItem ([string]$Config.project.fields.targetDate) '')
+                $projectReport = [pscustomobject]@{
+                    itemId = [string]$projectItem.id; status = $status; startDate = $startDate; targetDate = $targetDate
+                }
+                $isOverdue = [bool]($targetDate -and (-not $isClosed) -and ([string]::CompareOrdinal($targetDate, $Today) -lt 0))
                 if ($status -ne $todo)
                 {
                     $reasons += "its Project status is '$status', not '$todo'"
@@ -984,6 +1013,7 @@ function Get-WorkflowItemReport
             ready = $ready
             reasons = @($reasons)
             priority = $isPriority
+            overdue = $isOverdue
             issue = $issueReport
             dependsOn = @($dependencies)
             reference = $reference
@@ -992,6 +1022,230 @@ function Get-WorkflowItemReport
         }
     }
     return $reports
+}
+
+# ---------------------------------------------------------------------------
+# Dates: start and target dates of items on the Project
+# ---------------------------------------------------------------------------
+
+function ConvertTo-PlanDate
+{
+    # Reads one requested date. Returns an object with:
+    #   Kind   'keep' (nothing asked), 'clear' (asked to remove the date),
+    #          'set', or 'invalid'
+    #   Value  the date as YYYY-MM-DD when Kind is 'set'
+    param([string] $Text)
+
+    $trimmed = ([string]$Text).Trim()
+    if (-not $trimmed)
+    {
+        return [pscustomobject]@{ Kind = 'keep'; Value = '' }
+    }
+    if ($trimmed -ieq 'none')
+    {
+        return [pscustomobject]@{ Kind = 'clear'; Value = '' }
+    }
+    $parsed = [datetime]::MinValue
+    $culture = [System.Globalization.CultureInfo]::InvariantCulture
+    $style = [System.Globalization.DateTimeStyles]::None
+    if ([datetime]::TryParseExact($trimmed, 'yyyy-MM-dd', $culture, $style, [ref]$parsed))
+    {
+        return [pscustomobject]@{ Kind = 'set'; Value = $trimmed }
+    }
+    return [pscustomobject]@{ Kind = 'invalid'; Value = $trimmed }
+}
+
+function Get-ItemDatePlan
+{
+    # Checks requested start and target dates against the items' current
+    # state and returns one entry per request, with what would change.
+    # -Requests are objects with id, and start and target as YYYY-MM-DD,
+    # "none" to remove a date, or empty to leave it as it is.
+    #
+    # An error means the request cannot be carried out. A warning is for the
+    # developer to weigh: a target after its milestone's due date, before the
+    # target of an item it depends on, or in the past, and an item that is
+    # already done.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [object[]] $Reports = @(),
+        [object[]] $Requests = @(),
+        [string] $Today = ''
+    )
+
+    if (-not $Today)
+    {
+        $Today = (Get-Date).ToString('yyyy-MM-dd')
+    }
+    $reportById = @{}
+    $reportByIssue = @{}
+    foreach ($report in $Reports)
+    {
+        $reportById[[string]$report.id] = $report
+        if ($null -ne $report.issue)
+        {
+            $reportByIssue[[int]$report.issue.number] = $report
+        }
+    }
+    $dueByMilestone = @{}
+    foreach ($milestone in @($Config.tracker.milestones))
+    {
+        $name = [string](Get-PropertyValue $milestone 'name' '')
+        $dueOn = [string](Get-PropertyValue $milestone 'dueOn' '')
+        if ($name -and $dueOn)
+        {
+            $dueByMilestone[$name] = $dueOn
+        }
+    }
+
+    # First pass: read every request, so that a dependency's new target is
+    # known whatever the order of the requests.
+    $entries = @()
+    $seen = @{}
+    foreach ($request in $Requests)
+    {
+        $id = [string](Get-PropertyValue $request 'id' '')
+        $errors = @()
+        $start = ConvertTo-PlanDate ([string](Get-PropertyValue $request 'start' ''))
+        $target = ConvertTo-PlanDate ([string](Get-PropertyValue $request 'target' ''))
+        if ($start.Kind -eq 'invalid')
+        {
+            $errors += "the start date '$($start.Value)' is not a date written as YYYY-MM-DD, or none"
+        }
+        if ($target.Kind -eq 'invalid')
+        {
+            $errors += "the target date '$($target.Value)' is not a date written as YYYY-MM-DD, or none"
+        }
+        if ($seen.ContainsKey($id))
+        {
+            $errors += 'is requested twice'
+        }
+        $seen[$id] = $true
+
+        $report = $null
+        if ($reportById.ContainsKey($id))
+        {
+            $report = $reportById[$id]
+        }
+        $currentStart = ''
+        $currentTarget = ''
+        $itemId = ''
+        if (($null -eq $report) -or ($null -eq $report.project))
+        {
+            $errors += 'is not a tracker item with an issue on the Project'
+        }
+        else
+        {
+            $itemId = [string]$report.project.itemId
+            $currentStart = [string]$report.project.startDate
+            $currentTarget = [string]$report.project.targetDate
+        }
+
+        $newStart = $currentStart
+        if ($start.Kind -eq 'set')
+        {
+            $newStart = $start.Value
+        }
+        elseif ($start.Kind -eq 'clear')
+        {
+            $newStart = ''
+        }
+        $newTarget = $currentTarget
+        if ($target.Kind -eq 'set')
+        {
+            $newTarget = $target.Value
+        }
+        elseif ($target.Kind -eq 'clear')
+        {
+            $newTarget = ''
+        }
+        if ($newStart -and $newTarget -and ([string]::CompareOrdinal($newStart, $newTarget) -gt 0))
+        {
+            $errors += "the start date $newStart is after the target date $newTarget"
+        }
+
+        $title = ''
+        if ($null -ne $report)
+        {
+            $title = [string]$report.title
+        }
+        $entries += [pscustomobject]@{
+            id = $id
+            title = $title
+            itemId = $itemId
+            currentStart = $currentStart
+            currentTarget = $currentTarget
+            newStart = $newStart
+            newTarget = $newTarget
+            changeStart = ($newStart -cne $currentStart)
+            changeTarget = ($newTarget -cne $currentTarget)
+            errors = @($errors)
+            warnings = @()
+        }
+    }
+
+    # Second pass: the warnings, which compare an item with others.
+    $newTargetById = @{}
+    foreach ($entry in $entries)
+    {
+        $newTargetById[$entry.id] = $entry.newTarget
+    }
+    foreach ($entry in $entries)
+    {
+        if (-not $reportById.ContainsKey($entry.id))
+        {
+            continue
+        }
+        $report = $reportById[$entry.id]
+        $warnings = @()
+        if ([string]$report.state -eq 'done')
+        {
+            $warnings += 'the item is already done'
+        }
+        if ($entry.newTarget -and $entry.changeTarget)
+        {
+            if ([string]::CompareOrdinal($entry.newTarget, $Today) -lt 0)
+            {
+                $warnings += "the target date $($entry.newTarget) is in the past"
+            }
+            $milestone = [string]$report.milestone
+            if ($dueByMilestone.ContainsKey($milestone) -and
+                ([string]::CompareOrdinal($entry.newTarget, $dueByMilestone[$milestone]) -gt 0))
+            {
+                $warnings += "the target date $($entry.newTarget) is after $($dueByMilestone[$milestone]), when milestone '$milestone' is due"
+            }
+        }
+        if ($entry.newTarget)
+        {
+            foreach ($dependency in @($report.dependsOn))
+            {
+                if (-not $reportByIssue.ContainsKey([int]$dependency.number))
+                {
+                    continue
+                }
+                $other = $reportByIssue[[int]$dependency.number]
+                if ([string]$other.state -eq 'done')
+                {
+                    continue
+                }
+                $otherTarget = ''
+                if ($newTargetById.ContainsKey([string]$other.id))
+                {
+                    $otherTarget = $newTargetById[[string]$other.id]
+                }
+                elseif ($null -ne $other.project)
+                {
+                    $otherTarget = [string]$other.project.targetDate
+                }
+                if ($otherTarget -and ([string]::CompareOrdinal($entry.newTarget, $otherTarget) -lt 0))
+                {
+                    $warnings += "the target date $($entry.newTarget) is before $otherTarget, the target of $($other.id), which it depends on"
+                }
+            }
+        }
+        $entry.warnings = @($warnings)
+    }
+    return $entries
 }
 
 # ---------------------------------------------------------------------------

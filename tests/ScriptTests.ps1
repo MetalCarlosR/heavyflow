@@ -293,6 +293,104 @@ Test-Case 'Items: the identifiers for a status change' {
 }
 
 # ---------------------------------------------------------------------------
+# Dates
+# ---------------------------------------------------------------------------
+
+# The recorded data has dates around January 2030; "today" is fixed so that
+# what is overdue or in the past does not depend on when the tests run.
+$fixedToday = '2030-01-01'
+
+function Get-DatedReport
+{
+    return @(Get-WorkflowItemReport -Config $sampleConfig -TrackerItems $sampleItems -State $sampleState -Today $fixedToday)
+}
+
+function Get-DatePlanEntry
+{
+    # The plan entries for requests written as @{ id; start; target }.
+    param([hashtable[]] $Requests)
+
+    $objects = @($Requests | ForEach-Object { [pscustomobject]$_ })
+    return @(Get-ItemDatePlan -Config $sampleConfig -Reports (Get-DatedReport) -Requests $objects -Today $fixedToday)
+}
+
+Test-Case 'Dates: the item report shows them, and what is overdue' {
+    $reports = Get-DatedReport
+    $byId = @{}
+    foreach ($report in $reports)
+    {
+        $byId[$report.id] = $report
+    }
+    Assert-Equal '2030-01-20' $byId['A2'].project.targetDate 'A2 target'
+    Assert-Equal '' $byId['A2'].project.startDate 'A2 has no start date'
+    Assert-Equal '2030-01-21' $byId['B1'].project.startDate 'B1 start'
+    Assert-Equal '2030-01-31' $byId['B1'].project.targetDate 'B1 target'
+    Assert-Equal '' $byId['C1'].project.targetDate 'C1 has no target date'
+    Assert-True $byId['B2'].overdue 'B2, open with a target in the past, is overdue'
+    Assert-True (-not $byId['A1'].overdue) 'A1 is done, so not overdue'
+    Assert-True (-not $byId['A2'].overdue) 'A2 is not overdue yet'
+    $target = Get-StatusEditTarget -Config $sampleConfig -State $sampleState
+    Assert-Equal 'PVTF_start' $target.startDateFieldId 'start date field'
+    Assert-Equal 'PVTF_target' $target.targetDateFieldId 'target date field'
+}
+
+Test-Case 'Dates: a new date is a change, the same date is not' {
+    $entry = (Get-DatePlanEntry @(@{ id = 'A2'; target = '2030-01-25' }))[0]
+    Assert-True $entry.changeTarget 'target changes'
+    Assert-True (-not $entry.changeStart) 'start does not'
+    Assert-Equal '2030-01-20' $entry.currentTarget 'current target'
+    Assert-Equal '2030-01-25' $entry.newTarget 'new target'
+    Assert-Equal 'PVTI_2' $entry.itemId 'Project item'
+    Assert-Equal 0 (@($entry.errors).Count + @($entry.warnings).Count) 'errors and warnings'
+    $same = (Get-DatePlanEntry @(@{ id = 'A2'; target = '2030-01-20' }))[0]
+    Assert-True (-not $same.changeTarget) 'the same date is no change'
+}
+
+Test-Case 'Dates: none removes a date, and a date left out stays' {
+    $entry = (Get-DatePlanEntry @(@{ id = 'B1'; start = 'none' }))[0]
+    Assert-True $entry.changeStart 'start changes'
+    Assert-Equal '' $entry.newStart 'start is removed'
+    Assert-True (-not $entry.changeTarget) 'target stays'
+    Assert-Equal '2030-01-31' $entry.newTarget 'target'
+}
+
+Test-Case 'Dates: what cannot be carried out is an error' {
+    $plan = Get-DatePlanEntry @(
+        @{ id = 'Z9'; target = '2030-01-10' }, @{ id = 'C2'; target = '2030-01-10' }, @{ id = 'C3'; target = '2030-01-10' },
+        @{ id = 'A2'; target = '20-01-2030' }, @{ id = 'C1'; target = '2030-02-30' },
+        @{ id = 'B1'; start = '2030-02-05' }, @{ id = 'A2'; start = '2030-01-02' }
+    )
+    Assert-Contains @($plan[0].errors) 'is not a tracker item with an issue on the Project' 'an unknown ID'
+    Assert-Contains @($plan[1].errors) 'is not a tracker item with an issue on the Project' 'an item without an issue'
+    Assert-Contains @($plan[2].errors) 'is not a tracker item with an issue on the Project' 'an issue outside the Project'
+    Assert-Contains @($plan[3].errors) "'20-01-2030' is not a date" 'a date in another form'
+    Assert-Contains @($plan[4].errors) "'2030-02-30' is not a date" 'a day that does not exist'
+    Assert-Contains @($plan[5].errors) 'the start date 2030-02-05 is after the target date 2030-01-31' 'a start after the target'
+    Assert-Contains @($plan[6].errors) 'is requested twice' 'the same item twice'
+}
+
+Test-Case 'Dates: what the developer should weigh is a warning' {
+    $late = (Get-DatePlanEntry @(@{ id = 'A2'; target = '2030-02-10' }))[0]
+    Assert-Contains @($late.warnings) "is after 2030-01-31, when milestone 'M1' is due" 'after the milestone'
+    Assert-Equal 0 @($late.errors).Count 'a warning is not an error'
+
+    $early = (Get-DatePlanEntry @(@{ id = 'B1'; start = 'none'; target = '2030-01-15' }))[0]
+    Assert-Contains @($early.warnings) 'is before 2030-01-20, the target of A2, which it depends on' 'before its dependency'
+
+    $together = Get-DatePlanEntry @(@{ id = 'B1'; start = 'none'; target = '2030-01-15' }, @{ id = 'A2'; target = '2030-01-10' })
+    Assert-Equal 0 @($together[0].warnings).Count "the dependency's new target counts, whatever the order"
+
+    $past = (Get-DatePlanEntry @(@{ id = 'A2'; target = '2029-12-15' }))[0]
+    Assert-Contains @($past.warnings) 'is in the past' 'in the past'
+
+    $done = (Get-DatePlanEntry @(@{ id = 'A1'; target = '2030-01-05' }))[0]
+    Assert-Contains @($done.warnings) 'the item is already done' 'done'
+
+    $free = (Get-DatePlanEntry @(@{ id = 'C1'; target = '2031-06-01' }))[0]
+    Assert-Equal 0 @($free.warnings).Count 'a milestone without a due date sets no limit'
+}
+
+# ---------------------------------------------------------------------------
 # Merge gate
 # ---------------------------------------------------------------------------
 

@@ -218,7 +218,7 @@ try
         Assert-Contains @($issue.body) 'blob/main/Documentation/Greetings.md' 'issue reference'
         $item = @($state.items | Where-Object { $_.content.number -eq 5 })[0]
         Assert-Equal 'Todo' $item.status 'Project status'
-        Assert-Equal 'A3' $item.'tracker id' 'Tracker ID field'
+        Assert-Equal 'A3' $item.'tracker ID' 'Tracker ID field'
         Assert-Equal 'Greetings' $item.system 'System field'
         Assert-Contains @([System.IO.File]::ReadAllText($trackerPath)) '| A3 | Add a greeting with a "quoted" title | M1 | [#5](https://github.com/example-owner/scratch-project/issues/5) | A1, A2 |' 'tracker row'
 
@@ -226,6 +226,47 @@ try
         Assert-Contains @($again.Output) '0 issue(s) to create, 0 to link, 0 to add' 'a second run finds nothing to do'
         $roadmap = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-RequireGitHub', '-Check', 'RoadmapLinks,TrackerIntegrity')
         Assert-Equal 0 $roadmap.ExitCode "roadmap check ($($roadmap.Output))"
+    }
+
+    # What /heavyflow:plan-dates does.
+    Test-Case 'Dates: a plan is checked, shown, and set on the Project' {
+        $planFile = New-TextFile '[ { "id": "A2", "start": "2030-03-01", "target": "2030-03-15" }, { "id": "A1", "target": "2030-02-20" } ]'
+        $dryRun = Invoke-Plugin 'scripts/Set-ItemDates.ps1' @('-PlanFile', $planFile, '-DryRun')
+        Assert-Equal 0 $dryRun.ExitCode "dry run exit code ($($dryRun.Output))"
+        Assert-Contains @($dryRun.Output) 'Would set A2 Add a greeting for the time of day: start 2030-03-01 (was none), target 2030-03-15 (was none)' 'dry run line'
+        Assert-Contains @($dryRun.Output) '2 item(s) would change. Dry run: nothing was changed.' 'dry run totals'
+        $item = @((Get-State).items | Where-Object { $_.content.number -eq 2 })[0]
+        Assert-True ($null -eq $item.PSObject.Properties['target date']) 'the dry run set nothing'
+
+        $run = Invoke-Plugin 'scripts/Set-ItemDates.ps1' @('-PlanFile', $planFile)
+        Assert-Equal 0 $run.ExitCode "exit code ($($run.Output))"
+        Assert-Contains @($run.Output) 'target 2030-02-20 (was none)' 'line for A1'
+        Assert-Contains @($run.Output) '2 item(s) changed on Project 1.' 'totals'
+        $state = Get-State
+        $first = @($state.items | Where-Object { $_.content.number -eq 1 })[0]
+        $second = @($state.items | Where-Object { $_.content.number -eq 2 })[0]
+        Assert-Equal '2030-02-20' $first.'target date' 'A1 target on the Project'
+        Assert-Equal '2030-03-01' $second.'start date' 'A2 start on the Project'
+        Assert-Equal '2030-03-15' $second.'target date' 'A2 target on the Project'
+
+        $report = ((Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A2')).Output | ConvertFrom-Json)
+        Assert-Equal '2030-03-15' $report.items[0].project.targetDate 'the item report shows the target'
+        Assert-True ($report.project.targetDateFieldId) 'the item report names the target date field'
+
+        $clear = Invoke-Plugin 'scripts/Set-ItemDates.ps1' @('-Id', 'A2', '-Target', 'none')
+        Assert-Contains @($clear.Output) 'target none (was 2030-03-15)' 'removing a date'
+        $second = @((Get-State).items | Where-Object { $_.content.number -eq 2 })[0]
+        Assert-True ($null -eq $second.PSObject.Properties['target date']) 'the target is gone'
+        Assert-Equal '2030-03-01' $second.'start date' 'the start stays'
+
+        $wrong = Invoke-Plugin 'scripts/Set-ItemDates.ps1' @('-Id', 'A2', '-Target', '2030-02-01')
+        Assert-Equal 1 $wrong.ExitCode 'a target before the start is refused'
+        Assert-Contains @($wrong.Output) 'the start date 2030-03-01 is after the target date 2030-02-01' 'the reason'
+        Assert-Contains @($wrong.Output) 'Nothing was changed.' 'nothing changed'
+
+        $late = Invoke-Plugin 'scripts/Set-ItemDates.ps1' @('-Id', 'A2', '-Target', '2030-07-15', '-DryRun')
+        Assert-Equal 0 $late.ExitCode 'a note does not stop the run'
+        Assert-Contains @($late.Output) "note: the target date 2030-07-15 is after 2030-06-30, when milestone 'M1' is due" 'the note'
     }
 
     # What bootstrap phase 7 does for the Project.
