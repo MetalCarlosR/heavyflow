@@ -1,9 +1,10 @@
 # Changelog
 
 Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
-tag, which projects pin in their pull request workflow.
+tag, `v` followed by the version, which projects pin in their pull request
+workflow.
 
-## 0.1.0 - unreleased
+## 0.1.0 - 2026-11-27
 
 First version.
 

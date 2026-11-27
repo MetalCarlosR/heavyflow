@@ -84,7 +84,8 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    - If `repository` names the plugin's public GitHub repository, write
      `.github/workflows/RepoChecks.yml` from the template, with
      `<heavyflow-repository>` as that repository's `owner/name` and
-     `<heavyflow-tag>` as the release tag of that version, and set
+     `<heavyflow-tag>` as the release tag of that version, which is `v`
+     followed by the version, such as `v0.1.0`, and set
      `merge.requiredChecks` in the config to `["Repository checks"]`.
    - If it does not, skip the workflow file, leave `merge.requiredChecks`
      empty, and tell the developer that the checks then run only locally and

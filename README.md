@@ -32,10 +32,10 @@ It has two halves:
 
 The repository is both the plugin and its marketplace.
 
-From GitHub, where `<owner>` is the account that hosts this repository:
+From GitHub:
 
 ```powershell
-claude plugin marketplace add <owner>/heavyflow
+claude plugin marketplace add MetalCarlosR/heavyflow
 claude plugin install heavyflow@heavyflow
 ```
 
@@ -175,7 +175,7 @@ what, in a folder its config names. In a project's pull request workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: <owner>/heavyflow@<release tag>
+- uses: MetalCarlosR/heavyflow@v0.1.0
 ```
 
 ## Preferences

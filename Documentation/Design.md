@@ -473,7 +473,7 @@ The repository is both the plugin and its marketplace.
 
 | Situation | Commands | Behaviour |
 | --- | --- | --- |
-| **From the public GitHub repository** | `claude plugin marketplace add <owner>/heavyflow`, then `claude plugin install heavyflow@heavyflow` | Copied into the plugin cache. |
+| **From the public GitHub repository** | `claude plugin marketplace add MetalCarlosR/heavyflow`, then `claude plugin install heavyflow@heavyflow` | Copied into the plugin cache. |
 | **Update** | `claude plugin update heavyflow@heavyflow`, or auto-update switched on for the marketplace | A new version is fetched when the manifest's `version` changed. |
 | **From a local folder, while developing the plugin** | `claude plugin marketplace add <path to the folder>`, then the same install | Loaded in place. Edits apply at the next session start or `/reload-plugins`. |
 | **One session, for testing** | `claude --plugin-dir <path to the folder>` | Loaded for that session only. |
@@ -503,8 +503,9 @@ Decided on 2026-11-27: the repository will be public.
   plugin as long as the author is credited, and chose the MIT licence, which
   permits any use on the condition that the copyright notice, which names
   the author, is kept.
-- **When:** the developer decides when the repository is created and pushed.
-  Nothing is pushed before that.
+- **When:** the developer decided when the repository was created and pushed.
+  It was published on 2026-11-27 as version 0.1.0, at
+  <https://github.com/MetalCarlosR/heavyflow>.
 - **What must not be in it:** anything that names or describes the source
   project, and any personal detail beyond the author's name.
 

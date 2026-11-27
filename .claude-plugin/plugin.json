@@ -6,6 +6,8 @@
   "author": {
     "name": "Carlos Romero"
   },
+  "homepage": "https://github.com/MetalCarlosR/heavyflow",
+  "repository": "https://github.com/MetalCarlosR/heavyflow",
   "license": "MIT",
   "keywords": ["workflow", "orchestrator", "github-projects", "code-review", "planning"]
 }
