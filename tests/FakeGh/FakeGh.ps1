@@ -248,6 +248,8 @@ function Update-PullRequestCommit
             $commits = @($oid)
         }
         Set-Value $PullRequest 'commits' @($commits | ForEach-Object { [pscustomobject]@{ oid = $_ } })
+        $files = @(Invoke-Git @('diff', '--name-only', "origin/$base...refs/heads/$head"))
+        Set-Value $PullRequest 'files' @($files | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ path = $_ } })
     }
 }
 

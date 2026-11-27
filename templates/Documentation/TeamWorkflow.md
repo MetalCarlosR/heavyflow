@@ -96,11 +96,16 @@ verifies these lines.
 ## Pull request checks
 
 <!-- Name each workflow, when it runs, and whether it must pass. The names
-that must pass are merge.requiredChecks in the config. -->
+that must pass are merge.requiredChecks in the config. If a workflow skips
+documentation-only changes, say so here, and give its entry in the config
+the same paths as unlessOnlyPaths. -->
 
 The `Repository checks` workflow runs the
 [repository checks](RepoChecks.md) on every pull request event and must pass
 before merging.
+
+A required check must have run and succeeded on the pull request's latest
+commit. A check that is missing or was skipped has not passed.
 
 ## Repository settings
 

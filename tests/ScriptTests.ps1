@@ -405,6 +405,85 @@ Test-Case 'Gate: a required check that was skipped does not pass' {
     Assert-Contains @((Get-Condition $report 'checks').detail) "required check 'Repository checks' is SKIPPED" 'detail'
 }
 
+$buildCheckConfig = Read-HeavyflowConfig -Root (New-TestProject @'
+{
+  "version": 1,
+  "merge": {
+    "requiredChecks": [
+      "Repository checks",
+      { "name": "Build and test", "unlessOnlyPaths": ["Documentation/", "*.md"] }
+    ]
+  }
+}
+'@)
+$buildSuccess = @{ __typename = 'CheckRun'; name = 'Build and test'; status = 'COMPLETED'; conclusion = 'SUCCESS'; startedAt = '2030-01-01T10:00:00Z' }
+
+function Get-BuildGate
+{
+    # The checks condition of a gate whose config also requires a build check,
+    # except for changes that touch only documentation.
+    param([string[]] $Files, [object[]] $Checks)
+
+    $overrides = @{ statusCheckRollup = @($Checks) }
+    if ($null -ne $Files)
+    {
+        $overrides['files'] = @($Files | ForEach-Object { @{ path = $_ } })
+    }
+    $report = Get-MergeGateReport -Config $buildCheckConfig -PullRequest (New-PullRequestData $overrides) -Collaborators @('dev-one')
+    return (Get-Condition $report 'checks')
+}
+
+Test-Case 'Gate: a build check is not required for a documentation-only change' {
+    $checks = Get-BuildGate @('Documentation/Guide.md', 'README.md', 'Documentation/Sub/Note.md') @($passingCheck)
+    Assert-True $checks.pass "checks condition ($($checks.detail))"
+    Assert-Contains @($checks.detail) "'Build and test' is not required for this change" 'detail'
+}
+
+Test-Case 'Gate: a build check is required as soon as one other file changes' {
+    $checks = Get-BuildGate @('Documentation/Guide.md', 'Source/Module.cs') @($passingCheck)
+    Assert-True (-not $checks.pass) 'checks condition'
+    Assert-Contains @($checks.detail) "required check 'Build and test' has not run" 'detail'
+    $both = Get-BuildGate @('Documentation/Guide.md', 'Source/Module.cs') @($passingCheck, $buildSuccess)
+    Assert-True $both.pass "passes once the build check succeeded ($($both.detail))"
+}
+
+Test-Case 'Gate: a skipped build check does not pass for a change that needs it' {
+    $skipped = @{ __typename = 'CheckRun'; name = 'Build and test'; status = 'COMPLETED'; conclusion = 'SKIPPED'; startedAt = '2030-01-01T10:00:00Z' }
+    $checks = Get-BuildGate @('Source/Module.cs') @($passingCheck, $skipped)
+    Assert-Contains @($checks.detail) "required check 'Build and test' is SKIPPED" 'detail'
+    $documentation = Get-BuildGate @('README.md') @($passingCheck, $skipped)
+    Assert-True $documentation.pass "a skipped build check is fine for a documentation-only change ($($documentation.detail))"
+}
+
+Test-Case 'Gate: a build check that ran and failed fails any change' {
+    $failed = @{ __typename = 'CheckRun'; name = 'Build and test'; status = 'COMPLETED'; conclusion = 'FAILURE'; startedAt = '2030-01-01T10:00:00Z' }
+    $checks = Get-BuildGate @('README.md') @($passingCheck, $failed)
+    Assert-Contains @($checks.detail) "'Build and test' is FAILURE" 'detail'
+}
+
+Test-Case 'Gate: without the list of changed files, every required check is required' {
+    $checks = Get-BuildGate $null @($passingCheck)
+    Assert-Contains @($checks.detail) "required check 'Build and test' has not run" 'detail'
+}
+
+Test-Case 'Gate: path patterns' {
+    Assert-True (Test-PathPattern 'Documentation/Sub/Note.md' 'Documentation/') 'a folder covers what is below it'
+    Assert-True (Test-PathPattern 'documentation/Guide.md' 'Documentation/') 'case does not matter'
+    Assert-True (-not (Test-PathPattern 'DocumentationTools/a.md' 'Documentation/')) 'a folder is not a name prefix'
+    Assert-True (Test-PathPattern 'Source/Deep/Read.md' '*.md') 'a wildcard crosses folders'
+    Assert-True (-not (Test-PathPattern 'Source/Read.md.txt' '*.md')) 'a wildcard covers the whole path'
+    Assert-True (Test-PathPattern 'LICENSE' 'LICENSE') 'one file'
+    Assert-True (-not (Test-PathPattern 'Source/a.cs' '')) 'an empty pattern matches nothing'
+}
+
+Test-Case 'Config: a required check is a name, or an object with a name' {
+    $folder = New-TestProject '{ "version": 1, "merge": { "requiredChecks": [ "Checks", { "unlessOnlyPaths": ["*.md"] } ] } }'
+    $problems = @(Test-HeavyflowConfig -Config (Read-HeavyflowConfig -Root $folder) -Root $folder)
+    Assert-Contains $problems 'every entry of merge.requiredChecks' 'entry without a name'
+    $none = @(Test-HeavyflowConfig -Config $buildCheckConfig -Root $folder)
+    Assert-Equal 0 $none.Count "a valid list ($($none -join '; '))"
+}
+
 Test-Case 'Gate, solo: no reviewer report' {
     $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = 'Looks fine to me.'; createdAt = '2030-01-01T11:00:00Z' }) }
     Assert-Contains @((Get-Condition $report 'approval').detail) 'no reviewer report' 'detail'

@@ -392,7 +392,7 @@ itself, because Windows PowerShell 5.1 has no schema validator.
 | `validation.commands` | The commands `task-finish` runs, in order, each with a name; all must pass. | `[{ "name": "Build", "run": "<command>" }, { "name": "Test", "run": "<command>" }]` |
 | `checks.projectChecks` | Optional folder with the project's own checks and their rule data. | Not set |
 | `checks.excludedPaths` | Folders the checks never scan. | `[".git", "out", "build"]` |
-| `merge.requiredChecks` | Names of pull request checks that must have succeeded before a merge. | `["Repository checks"]` |
+| `merge.requiredChecks` | The pull request checks that must have run and succeeded before a merge; a missing or skipped check does not count as passed. An entry is a check name, or a name with `unlessOnlyPaths`: the check is then not required for a pull request that changes only those paths, such as a build skipped for documentation-only changes. | `["Repository checks", { "name": "<Build and test>", "unlessOnlyPaths": ["Documentation/", "*.md"] }]` |
 | `models.preferred` | The models the orchestrator recommends from. Chosen by the developer in phase 0. | The standard: `Opus 5.5`, `Fable` |
 | `models.minimumEffort`, `models.maximumEffort` | The effort range the orchestrator recommends within. Chosen by the developer in phase 0. | The standard: `high` to `max` |
 | `models.reviewer` | The reviewer's model and effort. Chosen by the developer in phase 0. | The standard: `Fable`, `xhigh` |

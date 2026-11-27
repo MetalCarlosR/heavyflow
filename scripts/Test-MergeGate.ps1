@@ -11,7 +11,10 @@ and prints one JSON object with each condition, whether it passes, and why:
   mergeable    GitHub reports no conflict with the base branch
   checks       for each check name, its latest run on the latest commit
                succeeded, was neutral, or was skipped, and every check named
-               in merge.requiredChecks of the config succeeded
+               in merge.requiredChecks of the config ran and succeeded. A
+               required check that is missing or skipped does not pass,
+               unless its entry lists unlessOnlyPaths and the pull request
+               changes only files under those paths.
   approval     with two or more collaborators: the latest review by someone
                other than the author approves, with no request for changes
                after it. With one collaborator: the most recent reviewer
@@ -65,7 +68,7 @@ try
     }
     $repository = "$($config.repository.owner)/$($config.repository.name)"
 
-    $fields = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,author,reviews,comments,commits,statusCheckRollup,url'
+    $fields = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,author,reviews,comments,commits,files,statusCheckRollup,url'
     $viewArguments = @('pr', 'view')
     if ($PullRequest)
     {

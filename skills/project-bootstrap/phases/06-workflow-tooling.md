@@ -59,11 +59,18 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    - If it does not, skip the workflow file, leave `merge.requiredChecks`
      empty, and tell the developer that the checks then run only locally and
      in the reviewer.
-8. **Guides.** Write the agent tooling guide and the repository checks guide
+8. **Other required checks.** Ask whether the project has, or will have,
+   other pull request checks that must pass before a merge, such as a build
+   and test workflow, and add each to `merge.requiredChecks` by the name
+   GitHub shows for it. If its workflow skips some changes, such as
+   documentation-only ones, write the entry as an object with the same paths:
+   `{ "name": "<check name>", "unlessOnlyPaths": ["Documentation/", "*.md"] }`.
+   A required check that is missing or skipped otherwise blocks the merge.
+9. **Guides.** Write the agent tooling guide and the repository checks guide
    to match what was installed. Add all new documents to the index, and set
    `documents.teamWorkflow`, `documents.orchestratorGuide`, and
    `documents.reviewAgainst` in the config to their actual paths.
-9. **Check.** Run the checks and fix every finding:
+10. **Check.** Run the checks and fix every finding:
 
    ```text
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"

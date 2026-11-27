@@ -317,6 +317,15 @@ function Test-HeavyflowConfig
             $problems += 'every entry of protectedPaths needs a pattern and a reason'
         }
     }
+    foreach ($entry in @($Config.merge.requiredChecks))
+    {
+        $isName = ($entry -is [string]) -and $entry
+        $isObject = (-not ($entry -is [string])) -and (Get-PropertyValue $entry 'name')
+        if (-not ($isName -or $isObject))
+        {
+            $problems += 'every entry of merge.requiredChecks is a check name, or an object with a name and optional unlessOnlyPaths'
+        }
+    }
     foreach ($milestone in @($Config.tracker.milestones))
     {
         $name = Get-PropertyValue $milestone 'name'
@@ -989,6 +998,38 @@ function Get-WorkflowItemReport
 # Merge gate
 # ---------------------------------------------------------------------------
 
+function Test-PathPattern
+{
+    # Whether a repository-relative path matches a pattern, without regard to
+    # case: "folder/" covers the folder and everything in it; a pattern with
+    # * or ? is a wildcard over the whole path, and * also matches across
+    # folders; anything else names one file, or a folder and its content.
+    param([string] $RelativePath, [string] $Pattern)
+
+    $path = $RelativePath.Replace('\', '/').ToLowerInvariant()
+    $normalized = $Pattern.Replace('\', '/').ToLowerInvariant()
+    while ($normalized.StartsWith('./'))
+    {
+        $normalized = $normalized.Substring(2)
+    }
+    if (-not $normalized.Trim('/'))
+    {
+        return $false
+    }
+    if ($normalized.EndsWith('/'))
+    {
+        $folder = $normalized.TrimEnd('/')
+        return (($path -eq $folder) -or $path.StartsWith("$folder/"))
+    }
+    if (($normalized.IndexOf('*') -ge 0) -or ($normalized.IndexOf('?') -ge 0))
+    {
+        $options = [System.Management.Automation.WildcardOptions]::IgnoreCase
+        $wildcard = New-Object System.Management.Automation.WildcardPattern($normalized, $options)
+        return $wildcard.IsMatch($path)
+    }
+    return (($path -eq $normalized) -or $path.StartsWith("$normalized/"))
+}
+
 function Get-MergeGateReport
 {
     # Evaluates every condition a pull request must meet before it is merged.
@@ -1063,21 +1104,58 @@ function Get-MergeGateReport
             $checkProblems += "'$name' is $outcome"
         }
     }
-    foreach ($required in @($Config.merge.requiredChecks))
+    # Required checks must have run and succeeded: a check that is missing or
+    # skipped is not a check that passed. An entry may name paths; the check
+    # is then not required for a change that touches only those paths, such
+    # as a build that a workflow skips for documentation-only changes.
+    $changedFiles = @(@(Get-PropertyValue $PullRequest 'files' @()) | ForEach-Object { [string](Get-PropertyValue $_ 'path' '') } | Where-Object { $_ })
+    $notRequired = @()
+    foreach ($entry in @($Config.merge.requiredChecks))
     {
-        if (-not $outcomes.ContainsKey([string]$required))
+        $required = ''
+        $patterns = @()
+        if ($entry -is [string])
+        {
+            $required = $entry
+        }
+        else
+        {
+            $required = [string](Get-PropertyValue $entry 'name' '')
+            $patterns = @(Get-PropertyValue $entry 'unlessOnlyPaths' @())
+        }
+        if (-not $required)
+        {
+            continue
+        }
+        if (($patterns.Count -gt 0) -and ($changedFiles.Count -gt 0))
+        {
+            $outside = @($changedFiles | Where-Object {
+                    $file = $_
+                    @($patterns | Where-Object { Test-PathPattern -RelativePath $file -Pattern ([string]$_) }).Count -eq 0
+                })
+            if ($outside.Count -eq 0)
+            {
+                $notRequired += $required
+                continue
+            }
+        }
+        if (-not $outcomes.ContainsKey($required))
         {
             $checkProblems += "required check '$required' has not run on the latest commit"
         }
-        elseif ($outcomes[[string]$required] -ne 'SUCCESS')
+        elseif ($outcomes[$required] -ne 'SUCCESS')
         {
-            if ($checkProblems -notcontains "'$required' is $($outcomes[[string]$required])")
+            if ($checkProblems -notcontains "'$required' is $($outcomes[$required])")
             {
-                $checkProblems += "required check '$required' is $($outcomes[[string]$required])"
+                $checkProblems += "required check '$required' is $($outcomes[$required])"
             }
         }
     }
     $checkDetail = "$($latest.Count) check(s) passed on the latest commit"
+    foreach ($name in $notRequired)
+    {
+        $checkDetail += "; '$name' is not required for this change, which touches only the paths the config exempts"
+    }
     if ($checkProblems.Count -gt 0)
     {
         $checkDetail = $checkProblems -join '; '
