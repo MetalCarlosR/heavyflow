@@ -31,7 +31,10 @@ The plugin folder is `${CLAUDE_PLUGIN_ROOT}`. The phase files call it
 | `<plugin>/checks/Invoke-RepoChecks.ps1` | The repository checks |
 
 Scripts are run as
-`powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/<name>.ps1"`.
+`powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/<name>.ps1"`,
+with the Bash tool. A permission rule can allow them there; the PowerShell
+tool asks every time a script is started, and refuses when nobody can
+answer.
 
 ## How to run a phase
 

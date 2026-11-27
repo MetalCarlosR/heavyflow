@@ -28,6 +28,10 @@ decisions.
 
 ## Start of an orchestrator session
 
+Run the heavyflow scripts with the Bash tool, exactly as written. A
+permission rule can allow them there; the PowerShell tool asks every time a
+script is started, and refuses when nobody can answer.
+
 1. Read the config and keep `config.documents`, `config.models`,
    `config.tracker`, and `config.orchestrator.decisionsThrough`:
 

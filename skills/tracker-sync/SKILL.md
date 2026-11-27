@@ -15,6 +15,11 @@ developer.
 Run each `git` and `gh` command on its own, from the working directory, with
 no `cd` in front.
 
+Run the heavyflow scripts with the Bash tool, exactly as written. A
+permission rule can allow the reading ones there; the PowerShell tool asks
+every time a script is started, and refuses when nobody can answer. If a
+script cannot be run, say so and stop: do not create issues by hand instead.
+
 ## 1. Check the trackers
 
 1. Read the config:

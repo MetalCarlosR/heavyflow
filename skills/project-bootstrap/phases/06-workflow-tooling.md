@@ -34,7 +34,11 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    `<plugin>/templates/claude/settings.json`:
    - replace `<owner>`, `<repository>`, and `<baseBranch>`;
    - add an allow rule for each validation command, once as `Bash(...)` and
-     once as `PowerShell(...)`, ending in ` *`;
+     once as `PowerShell(...)`, ending in ` *`. For a command that starts a
+     PowerShell script, only the `Bash(...)` rule has an effect: the
+     PowerShell tool asks every time a script is started, whatever the rules
+     say, which is also why the template allows the heavyflow scripts for the
+     Bash tool only;
    - remove the `hooks` block if no hook was installed;
    - if the project already has a `.claude/settings.json`, merge into it and
      show the developer the result; do not replace their rules.

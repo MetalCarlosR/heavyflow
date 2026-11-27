@@ -19,7 +19,9 @@ It has two halves:
 
 - Windows, with Windows PowerShell 5.1. The scripts also avoid everything
   PowerShell 7 lacks, but only Windows is supported and tested.
-- Git.
+- Git for Windows, including Git Bash: the skills run the plugin's scripts
+  through Claude Code's Bash tool, where a permission rule can allow them.
+  Claude Code's PowerShell tool asks every time a script is started.
 - The GitHub CLI (`gh`) 2.72 or newer, signed in with the `project` scope:
   `gh auth refresh -s project`.
 - Claude Code. Built and tested with version 2.1.319.

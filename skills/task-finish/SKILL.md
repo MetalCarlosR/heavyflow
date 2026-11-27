@@ -14,6 +14,11 @@ Run each `git` and `gh` command on its own, from the working directory, with
 no `cd` in front. Pushes and edits to the pull request need no question to
 the developer.
 
+Run the heavyflow scripts with the Bash tool, exactly as written. A
+permission rule can allow them there; the PowerShell tool asks every time a
+script is started, and refuses when nobody can answer. If a script cannot be
+run, say so and stop: do not replace it with commands of your own.
+
 ## 1. Identify the task
 
 1. Read the project's config:
@@ -40,7 +45,8 @@ the developer.
 ## 2. Validate
 
 1. Run every command in `config.validation.commands`, in order, from the
-   repository root. Each one must succeed.
+   repository root. Each one must succeed. A command that starts a
+   PowerShell script is run with the Bash tool, like the heavyflow scripts.
 2. If one fails, fix the cause and run it again, or stop and report. Never
    mark a pull request ready with a failing command, and never weaken a
    command or a test to make it pass.

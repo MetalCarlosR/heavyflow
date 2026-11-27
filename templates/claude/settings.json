@@ -64,11 +64,7 @@
       "PowerShell(gh project item-list *)",
       "PowerShell(gh project field-list *)",
       "PowerShell(gh project item-edit *)",
-      "PowerShell(gh api repos/<owner>/<repository>/collaborators *)",
-      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Get-WorkflowConfig.ps1*)",
-      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Get-WorkflowItem.ps1*)",
-      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File *scripts/Test-MergeGate.ps1*)",
-      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File *checks/Invoke-RepoChecks.ps1*)"
+      "PowerShell(gh api repos/<owner>/<repository>/collaborators *)"
     ],
     "ask": [
       "Bash(git reset --hard *)",

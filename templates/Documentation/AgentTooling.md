@@ -37,6 +37,10 @@ facts there, not in the plugin.
 asks the developer in the session first; a prompt would repeat a yes already
 given. Move the rule to the ask list to have both.
 
+The heavyflow scripts and the checks are allowed for the Bash tool only, and
+the skills run them there. Claude Code's PowerShell tool asks every time a
+script is started, whatever the rules say.
+
 ## Protective hook
 
 `.claude/hooks/Protect-Paths.ps1` runs before every file edit or write by an
