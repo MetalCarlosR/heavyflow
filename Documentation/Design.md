@@ -89,6 +89,7 @@ heavyflow/                          the repository; the local folder may keep it
 │   └── reviewer.md                 heavyflow:reviewer
 ├── scripts/                        run from the plugin by the skills
 │   ├── Common.ps1                  config, tracker parsing, GitHub helpers
+│   ├── SetupCommon.ps1             planning and text helpers of the setup scripts
 │   ├── Get-WorkflowConfig.ps1
 │   ├── Get-WorkflowItem.ps1
 │   ├── Test-MergeGate.ps1
@@ -102,7 +103,7 @@ heavyflow/                          the repository; the local folder may keep it
 │   └── Tests/                      fixture runner and fixtures
 ├── templates/                      files generated into a project
 │   ├── heavyflow.json
-│   ├── AGENTS.md, CLAUDE.md
+│   ├── AGENTS.md
 │   ├── Documentation/              document templates
 │   ├── claude/                     settings.json, and the hook with its test
 │   └── github/                     pull request workflow
@@ -112,6 +113,7 @@ heavyflow/                          the repository; the local folder may keep it
 │   └── CLAUDE.md                   example user-level preferences
 └── tests/
     ├── Invoke-PluginTests.ps1      runs every script, check, and hook test
+    ├── ScriptTests.ps1             tests of the scripts' shared functions
     ├── Data/                       recorded GitHub data for the script tests
     └── FakeGh/                     a stand-in for the GitHub CLI, for end-to-end runs
 ```
@@ -319,8 +321,7 @@ config records where each document actually is.
 | Template | Becomes | Content |
 | --- | --- | --- |
 | `heavyflow.json` | `.claude/heavyflow.json` | The config, with placeholders. |
-| `AGENTS.md` | `AGENTS.md` | Charter: overview, vision, objectives, components, principles, methodology, rules for AI agents, scope and non-goals, current status. The agent rules are complete; the rest are prompts. |
-| `CLAUDE.md` | `CLAUDE.md` | One line that includes `AGENTS.md`. |
+| `AGENTS.md` | `AGENTS.md` | Charter: overview, vision, objectives, components, principles, methodology, rules for AI agents, scope and non-goals, current status. The agent rules are complete; the rest are prompts. The bootstrap also writes a `CLAUDE.md` whose one line includes the charter. |
 | `Documentation/README.md` | Documentation index | Reading order and document list. |
 | `Documentation/Conventions.md` | Conventions | Text and whitespace, file naming, documentation and decisions, paths and generated output, and a placeholder for language rules. |
 | `Documentation/DevelopmentSetup.md` | Development setup guide | Tools and commands, with the GitHub CLI section filled in. |

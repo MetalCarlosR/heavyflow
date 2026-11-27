@@ -1,0 +1,155 @@
+# heavyflow
+
+A Claude Code plugin that packages a workflow for heavy, long-running
+projects: decisions are written down and agreed before work is planned, the
+plan is a tracker whose items are GitHub issues on a GitHub Project, and an
+orchestrator session hands those items to sub-sessions that each claim,
+implement, review, and finish one item behind a single merge question.
+
+It has two halves:
+
+- **Setup.** `/heavyflow:project-bootstrap` walks a project from its charter
+  to a GitHub Project with issues, in ten phases with a confirmation point
+  after each.
+- **Execution.** `/heavyflow:orchestrate` plans the work, and
+  `/heavyflow:task-start`, `/heavyflow:task-finish`, and
+  `/heavyflow:task-merge` carry one tracker item from claim to merge.
+
+## Requirements
+
+- Windows, with Windows PowerShell 5.1. The scripts also avoid everything
+  PowerShell 7 lacks, but only Windows is supported and tested.
+- Git.
+- The GitHub CLI (`gh`) 2.72 or newer, signed in with the `project` scope:
+  `gh auth refresh -s project`.
+- Claude Code. Built and tested with version 2.1.319.
+- A project on GitHub. The workflow uses issues, pull requests, and a GitHub
+  Project.
+
+## Install
+
+The repository is both the plugin and its marketplace.
+
+From GitHub, where `<owner>` is the account that hosts this repository:
+
+```powershell
+claude plugin marketplace add <owner>/heavyflow
+claude plugin install heavyflow@heavyflow
+```
+
+From a local clone, which loads the plugin in place so that edits apply at
+the next session start:
+
+```powershell
+claude plugin marketplace add <path to the clone>
+claude plugin install heavyflow@heavyflow
+```
+
+The install is at user scope, so the plugin is available in every project
+and in every Git worktree a sub-session works in. To try it for one session
+without installing: `claude --plugin-dir <path to the clone>`.
+
+Update with `claude plugin update heavyflow@heavyflow`. A new version is
+picked up when `version` in `.claude-plugin/plugin.json` changes; see the
+[changelog](CHANGELOG.md).
+
+## Setting up a project
+
+In the project's folder, run `/heavyflow:project-bootstrap`. It can stop
+after any phase and continue in a later session, and it adopts what the
+project already has.
+
+| # | Phase | Produces |
+| --- | --- | --- |
+| 0 | Preflight | Tool and sign-in checks, the models and effort range you choose, the config |
+| 1 | Charter | `AGENTS.md`, and a `CLAUDE.md` that includes it |
+| 2 | Conventions | Documentation index, conventions, development setup guide |
+| 3 | Architecture and decisions | One decision document per topic, agreed apart from proposed |
+| 4 | Decision review | A pass over every decision and proposal |
+| 5 | Roadmap and tracker | Milestones, and a tracker with IDs, dependencies, and milestones |
+| 6 | Workflow and tooling | Team workflow, guides, permission settings, optional hook and pull request workflow |
+| 7 | GitHub | Merge settings, milestones, the Project and its fields, one issue per item |
+| 8 | Project views | Table, board, and roadmap views, created in the browser |
+| 9 | Verification | A report of what is set up |
+
+The bootstrap never types, reads, or stores a credential; you sign in to the
+GitHub CLI and the browser yourself. Before anything is written to GitHub it
+shows a dry run and waits for your yes. It does not create a GitHub
+repository.
+
+## Working with it
+
+| Command | Use it to |
+| --- | --- |
+| `/heavyflow:orchestrate` | Make a session the project's orchestrator: see what is in progress, ready, and blocked, and hand ready items to sub-sessions with a recommended model and effort. |
+| `/heavyflow:task-start <ID>` | Claim a tracker item: check it is ready, create its branch, open its draft pull request, assign its issue. `--check` only reports. |
+| `/heavyflow:task-finish` | Run the project's validation commands, the checks, and the reviewer once; mark the pull request ready. |
+| `/heavyflow:task-merge [number]` | Check the merge gate, ask you once, squash merge, and clean up. |
+| `/heavyflow:tracker-sync` | Give tracker rows added later their issues and Project items. |
+
+The `heavyflow:reviewer` agent reviews a branch in four areas: boundaries,
+documentation and tracking, conventions, and correctness. It carries no
+project rules of its own; it reads the documents your project's config
+lists.
+
+What is always asked, whatever else is automated: the merge of each pull
+request, and every force push, `git reset --hard`, `git clean`, and branch
+deletion.
+
+## What a project holds
+
+The plugin holds the method. Each project holds its own facts:
+
+- `.claude/heavyflow.json`: the repository and Project, the trackers, the
+  document paths, the build and test commands, the models and effort range,
+  and the paths agents must not edit. The
+  [schema](schema/heavyflow.schema.json) documents every key, and
+  [the template](templates/heavyflow.json) shows them all.
+- Its documents, written from the [templates](templates/Documentation).
+- `.claude/settings.json`, with the permission rules.
+- Optionally, a protective hook in `.claude/hooks/`, which blocks agent
+  edits to the paths the config lists.
+- Optionally, `.github/workflows/RepoChecks.yml`, which runs the checks on
+  every pull request through this repository's GitHub action.
+- Your branch prefix, as the Git setting `heavyflow.branchPrefix`.
+
+## Checks
+
+The plugin's checks are about the workflow, not about a language:
+
+| Check | Rule |
+| --- | --- |
+| `DocumentationLinks` | Every relative link and anchor in the project's documents resolves. |
+| `TrackerIntegrity` | Tracker IDs are unique, dependencies exist and do not form a cycle, and milestones are known. |
+| `RoadmapLinks` | Every tracker item links an issue whose dependencies and milestone match it. |
+| `LinkedIssues` | A task branch's pull request is titled with its tracker ID and closes its issue. |
+
+A project adds checks of its own, such as rules about which code may use
+what, in a folder its config names. In a project's pull request workflow:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: <owner>/heavyflow@<release tag>
+```
+
+## Preferences
+
+[preferences/CLAUDE.md](preferences/CLAUDE.md) is an example of user-level
+preferences that fit this workflow. Copy what you want into your own
+`~/.claude/CLAUDE.md`; the plugin never writes there.
+
+## Developing the plugin
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Invoke-PluginTests.ps1
+claude plugin validate .
+```
+
+The tests need no network and no GitHub account: the scripts' decisions are
+tested on recorded data. [Documentation/Design.md](Documentation/Design.md)
+records the design and the decisions behind it.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE). You may use and build on heavyflow as long as
+the copyright notice, which credits its author, Carlos Romero, is kept.
