@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.1 - 2026-11-27
 
 - Shorter paths in the test fixtures, and a test that keeps every path in
   the repository to 75 characters or fewer. The longest was 95; Windows
