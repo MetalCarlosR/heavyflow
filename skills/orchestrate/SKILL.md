@@ -57,10 +57,14 @@ script is started, and refuses when nobody can answer.
    ```
 
    Each item has a `state`: `ready`, `inProgress`, `blocked`,
-   `decisionNeeded`, or `done`, with the `reasons` it is not ready.
+   `decisionNeeded`, or `done`, with the `reasons` it is not ready. Its
+   dates are in `project.startDate` and `project.targetDate`; `overdue` is
+   true when the target date has passed and the item is not done.
 5. Report to the developer: what is in progress and for whom, with its pull
-   request; what is ready; what is blocked and by what; and what needs a
-   decision.
+   request; what is ready; what is blocked and by what; what needs a
+   decision; and what is overdue, with its target date. If open items of
+   the earliest milestone have no target date, say so in one line and name
+   `/heavyflow:plan-dates`.
 
 ## Choosing work
 
@@ -72,7 +76,12 @@ Among ready items, prefer in this order:
 
 1. the earliest milestone, in the order of `tracker.milestones`;
 2. items with a priority label (`priority` is true in the report);
-3. the critical path the project's orchestrator guide names.
+3. the earlier target date, with overdue items first; an item without a
+   target date comes after the ones that have one;
+4. the critical path the project's orchestrator guide names.
+
+Dates are the developer's plan. When an item will miss its target date, say
+so; change a date only through `/heavyflow:plan-dates`, which asks them.
 
 Propose parallel sub-sessions only for items that touch separate files and
 do not depend on each other. An item that needs a decision is not proposed
@@ -146,4 +155,5 @@ The orchestrator does not:
 - start sub-sessions whose files overlap with a running sub-session;
 - start an item claimed by, or in progress for, another developer;
 - choose a sub-session's model or effort without asking the developer;
+- set or change an item's dates without the developer's yes;
 - run a multi-agent workflow without the developer's explicit opt-in.

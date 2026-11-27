@@ -10,11 +10,14 @@ pull requests, and GitHub Project, and prints one JSON object:
   repository   owner/name
   baseBranch   the branch tasks start from and merge into
   viewer       the signed-in GitHub user
-  project      the identifiers a status change needs: projectId,
-               statusFieldId, and the option id of each status
+  project      the identifiers a status or date change needs: projectId,
+               statusFieldId, the option id of each status, and the ids of
+               the start and target date fields
   summary      how many items are ready, in progress, blocked, waiting for a
                decision, and done
-  items        one entry per item
+  items        one entry per item, with its dates on the Project
+               (project.startDate, project.targetDate) and whether it is
+               overdue: its target date has passed and it is not done
 
 An item is ready when its issue exists, is open and unassigned, no open pull
 request covers it, its Project status is the "todo" status, and every issue it

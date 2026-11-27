@@ -8,7 +8,7 @@ tag, which projects pin in their pull request workflow.
 First version.
 
 - Skills: `project-bootstrap`, `orchestrate`, `task-start`, `task-finish`,
-  `task-merge`, and `tracker-sync`.
+  `task-merge`, `tracker-sync`, and `plan-dates`.
 - The `reviewer` agent.
 - Scripts that read a project's config, tracker items, and merge gate, and
   that set up a GitHub Project and its issues.
@@ -26,6 +26,11 @@ First version.
   wait for checks, to keep shared edits small, and to raise out-of-scope
   changes as questions; routing through the orchestrator's chat is no longer
   marked provisional.
+- Item dates: the `plan-dates` skill proposes start and target dates,
+  discusses them with the developer, and sets them on the GitHub Project
+  with `Set-ItemDates.ps1` after a dry run. The item report shows each
+  item's dates and whether it is overdue, and the orchestrator reports
+  overdue items and prefers earlier target dates.
 
 Not yet verified against GitHub itself: creating issues and a Project, the
 merge, the merge gate with real checks, the Project views, and the GitHub

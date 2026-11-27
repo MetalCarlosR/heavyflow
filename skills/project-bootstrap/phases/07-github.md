@@ -86,7 +86,15 @@ gh api -X PATCH repos/<owner>/<name> -F allow_squash_merge=true -F allow_merge_c
 4. If the config lists `tracker.priorityLabels`, offer to create those labels
    with `gh label create`, after showing the commands.
 
-## E. Check
+## E. Dates
+
+Optional. Ask the developer whether to plan the items' dates now: mainly the
+target date, the last day by which an item should be merged. If yes, read
+`<plugin>/skills/plan-dates/SKILL.md` and follow it from its step 2, for the
+earliest milestone first. If not, say that `/heavyflow:plan-dates` does this
+at any later time.
+
+## F. Check
 
 ```text
 powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
@@ -98,5 +106,5 @@ dependencies and milestone match it.
 ## Confirmation
 
 Each dry run is confirmed before its real run. At the end, show the Project's
-URL, the number of issues, and the check results, and ask the developer to
-confirm the phase.
+URL, the number of issues, how many items have a target date, and the check
+results, and ask the developer to confirm the phase.

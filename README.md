@@ -88,6 +88,7 @@ repository.
 | `/heavyflow:task-finish` | Run the project's validation commands, the checks, and the reviewer once; mark the pull request ready. |
 | `/heavyflow:task-merge [number]` | Check the merge gate, ask you once, squash merge, and clean up. |
 | `/heavyflow:tracker-sync` | Give tracker rows added later their issues and Project items. |
+| `/heavyflow:plan-dates [IDs or milestone]` | Propose start and target dates for items, discuss them with you, and set them on the GitHub Project after a dry run and your yes. |
 
 The `heavyflow:reviewer` agent reviews a branch in four areas: boundaries,
 documentation and tracking, conventions, and correctness. It carries no

@@ -18,9 +18,12 @@ request show what is planned, claimed, in progress, and done. Use the
 Project's board view for current work, its roadmap view for milestones, and
 its table view for filtering by System or Tracker ID.
 
-The Project's optional `Start date` and `Target date` fields place an item on
-the roadmap view's timeline. The developer sets them by hand when planning
-an item's dates; the task commands do not set them.
+The Project's `Start date` and `Target date` fields place an item on the
+roadmap view's timeline. The target date is the last day by which the item
+should be merged; the start date is optional. `/heavyflow:plan-dates`
+proposes the dates, discusses them with the developer, and sets them after
+their yes. The dates live only on the Project, and the task commands do not
+set them.
 
 From the command line:
 

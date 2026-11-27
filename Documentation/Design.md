@@ -86,7 +86,8 @@ heavyflow/                          the repository; the local folder may keep it
 │   ├── task-start/SKILL.md
 │   ├── task-finish/SKILL.md
 │   ├── task-merge/SKILL.md
-│   └── tracker-sync/SKILL.md
+│   ├── tracker-sync/SKILL.md
+│   └── plan-dates/SKILL.md
 ├── agents/
 │   └── reviewer.md                 heavyflow:reviewer
 ├── scripts/                        run from the plugin by the skills
@@ -96,7 +97,8 @@ heavyflow/                          the repository; the local folder may keep it
 │   ├── Get-WorkflowItem.ps1
 │   ├── Test-MergeGate.ps1
 │   ├── Initialize-GitHubProject.ps1
-│   └── Sync-TrackerIssues.ps1
+│   ├── Sync-TrackerIssues.ps1
+│   └── Set-ItemDates.ps1
 ├── checks/
 │   ├── Common.ps1
 │   ├── Invoke-RepoChecks.ps1
@@ -134,6 +136,7 @@ that Claude Code defines (`skills`, `agents`) keep their own spelling.
 | `task-finish` | `/heavyflow:task-finish` | Validates, documents, checks, reviews once, and marks the pull request ready. | The implementation on a task branch is complete. |
 | `task-merge` | `/heavyflow:task-merge [number]` | Checks the merge gate, asks the one merge question, squash merges, and cleans up. | A ready pull request is to be merged. |
 | `tracker-sync` | `/heavyflow:tracker-sync` | Creates the issues and Project items for tracker rows that have none, after a dry run, and writes their links into the tracker. | Rows were added to a tracker after the first conversion. |
+| `plan-dates` | `/heavyflow:plan-dates [IDs or milestone]` | Proposes start and target dates for items, discusses them with the developer, and sets them on the Project after a dry run and their yes. | Items need dates, a date must move, or items are overdue. |
 
 Every skill first reads the project's config with `Get-WorkflowConfig.ps1`
 and stops with a clear message when the file or a value it needs is missing.
@@ -272,16 +275,17 @@ ternary, `??`, `?.`, or `&&`; ASCII-only files; no modules beyond `git` and
 only read. Every command that changes something, such as a push, a pull
 request edit, a status change, or a merge, is run by the skill as its own
 `git` or `gh` command, where the permission rules and the developer can see
-it. The two setup scripts do write; they run after a dry run that the
-developer approved.
+it. The two setup scripts and the date script do write; they run after a
+dry run that the developer approved.
 
 | Script | Reads or writes | Does |
 | --- | --- | --- |
 | `Get-WorkflowConfig.ps1` | Reads | Finds the repository root, also from a worktree, reads `.claude/heavyflow.json`, applies defaults, validates, and prints the result as JSON. |
-| `Get-WorkflowItem.ps1 -Id <ID>` or `-All` | Reads | Prints an item's issue, assignees, milestone, dependencies and their states, Project status, open pull requests, whether it is ready, every reason it is not, and the identifiers a status change needs. `-All` lists every item, for the orchestrator. |
+| `Get-WorkflowItem.ps1 -Id <ID>` or `-All` | Reads | Prints an item's issue, assignees, milestone, dependencies and their states, Project status, start and target dates, whether it is overdue, open pull requests, whether it is ready, every reason it is not, and the identifiers a status or date change needs. `-All` lists every item, for the orchestrator. |
 | `Test-MergeGate.ps1 -PullRequest <n>` | Reads | Prints each gate condition with pass or fail and the reason. |
 | `Initialize-GitHubProject.ps1 [-DryRun]` | Writes | Creates the milestones and the Project, links it to the repository, sets the Status options, and adds the System, Tracker ID, Start date, and Target date fields. Safe to run again. |
 | `Sync-TrackerIssues.ps1 [-DryRun]` | Writes | Creates an issue for every tracker row that has none, with its milestone and `Depends on:` line, adds it to the Project with its fields, and reports the issue numbers to write into the tracker. |
+| `Set-ItemDates.ps1 -PlanFile <file>` or `-Id <ID> -Start <date> -Target <date>`, `[-DryRun]` | Writes | Checks the requested start and target dates of items, prints what would change, and sets them on the Project. An ID without an issue on the Project, a text that is not a date, or a start after its target stops the run with nothing changed. A target after the milestone's due date, before a dependency's target, or in the past is printed as a note. |
 
 The decision logic of the reading scripts takes its GitHub data as an
 argument, so tests feed it recorded data and need no network.
@@ -423,7 +427,8 @@ method:
 - Build and test commands and the build-and-test CI workflow. Only the
   commands' text is recorded in the config.
 - The paths the hook protects.
-- Start and target dates, which the developer sets by hand on the Project.
+- Start and target dates. They live only on the Project; the developer
+  decides them, and `plan-dates` proposes and sets them.
 - Labels, milestone names, and dates.
 
 ## Example preferences
@@ -525,6 +530,7 @@ By the developer on 2026-11-27:
 | **Protective hook** | Installed per project on request, not registered by the plugin. |
 | **Items added after the first conversion** | A sync script that can run again, and a `tracker-sync` skill. Alternative: a one-time conversion, with later items created by hand. |
 | **Example preferences** | Committed as a general example with nothing personal in it. |
+| **Item dates** | A `plan-dates` skill proposes start and target dates, mainly the target date as the last day to finish an item, discusses them with the developer, and sets them through `gh` after a dry run. The dates live only on the Project, like status, so no document has to be kept in step. Alternative: dates set by hand on the Project. |
 
 ### Lessons from the first batch
 

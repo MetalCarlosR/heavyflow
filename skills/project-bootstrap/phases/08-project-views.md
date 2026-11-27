@@ -13,7 +13,7 @@ token, or code.
 | --- | --- | --- |
 | **Table** | Table | Columns: Title, Status, System, Tracker ID, Milestone, Assignees, Start date, Target date. This is the view for filtering by System or Tracker ID. |
 | **Board** | Board | Columns by the Status field: Todo, In progress, Decision needed, Done. This is the view for current work. |
-| **Roadmap** | Roadmap | Start date and Target date as the date fields, with markers for milestones. Items without dates appear without a bar. |
+| **Roadmap** | Roadmap | Start date and Target date as the date fields, with markers for milestones. Items without dates appear without a bar; `/heavyflow:plan-dates` sets the dates. |
 
 The Project's page is `https://github.com/users/<owner>/projects/<number>`
 for a user, and `https://github.com/orgs/<owner>/projects/<number>` for an
