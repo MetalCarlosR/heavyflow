@@ -21,7 +21,7 @@ decisions.
 | **Autonomy** | Propose which sub-sessions to start, each with a written brief, and start them only after the developer approves. Decisions that are not already recorded as agreed go to the developer. |
 | **Isolation** | Each sub-session works in its own Git worktree on its own branch, so parallel sub-sessions never overwrite each other's files. If the environment cannot give a sub-session its own worktree, run one sub-session at a time. |
 | **Integration** | Sub-sessions commit on their branch, push, and update pull requests, issues, and the Project freely. Merging needs the developer's yes. |
-| **Task size** | One sub-session handles one tracker item, or a small group of items that must land together. |
+| **Task size** | One sub-session handles one tracker item, or a small group of items that must land together. A session given two items that are independent puts each on its own branch from the base branch, without waiting for the other. When the second builds on the first's code, the session stops after the first; merge it, then tell the session to start the second. |
 | **Model and effort** | Recommend a model and an effort for every sub-session, with a one-line reason; the developer chooses. Never choose silently. |
 | **Multi-agent workflows** | Only with the developer's explicit opt-in for that use. The orchestrator itself runs only read-only ones, such as a review or an audit; any that change files run inside a sub-session, under its brief. |
 | **Assignment** | Only propose work for this session's developer. Never start an item that is assigned to, or in progress for, someone else. |
@@ -97,15 +97,23 @@ Read it (`gh pr view <number> --comments`), read the change
 (`gh pr diff <number>`), and check that:
 
 - the change matches the brief and stays within its scope;
-- the project's validation commands passed, and the pull request's checks
-  pass (`gh pr checks <number>`);
+- the project's validation commands passed;
 - the issue and pull request are linked, current-state guides are updated,
   and no agreed decision document was changed without the developer's
   approval;
 - the sub-session's report separates what it verified from what it did not.
 
+Sub-sessions do not wait for the pull request's checks: a session cannot
+keep watching them. Confirm the checks yourself before you present a result
+as ready to merge: `gh pr checks <number> --watch`.
+
 Send problems back to the same sub-session rather than starting a new one.
 Then present the result to the developer.
+
+A sub-session may report that its task needs something it must not decide:
+a change to an agreed decision document beyond a status line, or a change
+outside its brief's scope. Put each to the developer as an explicit choice,
+next to the result, and send the answer back in the developer's words.
 
 ## Questions and merging
 

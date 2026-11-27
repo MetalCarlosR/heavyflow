@@ -35,6 +35,10 @@ starts, such as the Claude desktop app, the card carries the recommendation:
   stronger, say so in the brief and leave the choice to the developer in the
   card's options.
 
+A card starts its session in this project's folder. A session that has to
+run in another folder cannot be a card: it is started directly. Ask the
+developer for its model and effort first, as a choice.
+
 Where there are no cards, present the available models and efforts as a
 choice, with the recommended option first and its reason. Where the
 environment cannot start sessions at all, give the developer the brief as
@@ -61,6 +65,10 @@ applies from the sub-session's next turn.
 A card whose model and effort the developer sets before starting it needs
 none of this.
 
+This sequence was first used on 2026-11-27 and worked as described: the
+session started at an effort the orchestrator could set, replied `ready`,
+had its effort raised, and began on `start`.
+
 ## The brief
 
 A sub-session starts without this conversation's context, so the brief must
@@ -79,15 +87,38 @@ Goal: <what done looks like, in observable terms>
 Read first: <the documents in documents.readFirst>, and <the decision
   documents for this task>
 Scope: <files and directories it may change>; do not change <others>
+Outside the scope: if the task needs a change to an agreed decision document
+  beyond its status line, or to anything outside the scope above, do not make
+  it; raise it as a question
+Shared places: keep edits to status paragraphs and to lists that other
+  branches also edit as small as possible
 Agreed decisions to follow: <links>
 Not agreed: <proposals it must not implement without confirmation>
 Validation: <the project's validation commands>, <task-specific checks>
 Start with: /heavyflow:task-start <ID>; commit subjects start with the
   tracker ID
 Finish with: /heavyflow:task-finish, then end your turn with a report of what
-  was verified and what was not. <merge instruction>
+  was verified and what was not. Do not wait for the pull request's checks.
+  <merge instruction>
 Questions: <questions instruction>
 ```
+
+Why the brief says these things:
+
+- **Outside the scope.** Sub-sessions meet decisions nobody foresaw: an
+  agreed document that no longer matches, or a rule file outside their
+  scope that the change needs. Those are the developer's to decide, so the
+  session raises them and the orchestrator puts them to the developer.
+- **Shared places.** Sibling branches conflict in predictable places: the
+  status paragraphs of shared documents, and shared lists such as a list of
+  test sources. Small edits there keep the conflicts easy to resolve.
+- **The pull request's checks.** A session cannot keep watching them. The
+  orchestrator confirms them before it asks to merge.
+
+A brief for two items says which case applies: independent items each get
+their own branch from the base branch, without waiting for each other; when
+the second builds on the first's code, the brief tells the session to stop
+after the first and wait for the message to start the second.
 
 The last two instructions depend on `orchestrator.decisionsThrough` in the
 config:

@@ -102,7 +102,8 @@ run, say so and stop: do not replace it with commands of your own.
 
 Report what was verified (each validation command, the checks, the
 reviewer's result) and what was not, the follow-ups added, and the pull
-request URL.
+request URL. Do not wait for the pull request's checks to finish: a session
+cannot keep watching them. Say that they were still running, if they were.
 
 When the brief says the orchestrator merges, stop there: do not merge and do
 not ask the developer to merge. Otherwise say that
