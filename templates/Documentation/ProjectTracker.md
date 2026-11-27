@@ -22,8 +22,8 @@ The Project's `Start date` and `Target date` fields place an item on the
 roadmap view's timeline. The target date is the last day by which the item
 should be merged; the start date is optional. `/heavyflow:plan-dates`
 proposes the dates, discusses them with the developer, and sets them after
-their yes. The dates live only on the Project, and the task commands do not
-set them.
+their yes. `/heavyflow:task-start` sets the start date to the day an item is
+claimed, when it has none. The dates live only on the Project.
 
 From the command line:
 

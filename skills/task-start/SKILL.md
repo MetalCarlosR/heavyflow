@@ -10,9 +10,9 @@ Arguments: `$ARGUMENTS`. The first argument is the tracker ID. `--check`
 means: report only, change nothing.
 
 Claiming an item makes it visibly taken: a pushed branch, a draft pull
-request, the issue assigned, and its Project status set to in progress. The
-pull request comes before the assignment and the status, so a failed push
-never leaves an item claimed without one.
+request, the issue assigned, its Project status set to in progress, and its
+start date set to today. The pull request comes before the assignment and
+the status, so a failed push never leaves an item claimed without one.
 
 Run each `git` and `gh` command on its own, from the working directory, with
 no `cd` in front.
@@ -36,7 +36,7 @@ would not check everything it checks.
    If the output is lines that start with `heavyflow`, show them and stop:
    the project's config or GitHub could not be read.
 3. From the JSON keep `items[0]` (the item), `project` (the identifiers a
-   status change needs), `baseBranch`, and `viewer`.
+   status or date change needs), `baseBranch`, `viewer`, and `today`.
 
 ## 2. Check readiness
 
@@ -89,9 +89,25 @@ stop; change nothing.
    gh project item-edit --id <items[0].project.itemId> --project-id <project.projectId> --field-id <project.statusFieldId> --single-select-option-id <project.statuses.inProgress.optionId>
    ```
 
+8. Set the item's start date to today, so the Project's roadmap view shows
+   when the work began. Do this only when all three hold; otherwise skip the
+   step and say in the report which one did not:
+
+   - `items[0].project.startDate` is empty: a start date that is already
+     set stays;
+   - `project.startDateFieldId` is not empty: the Project has the field;
+   - `items[0].project.targetDate` is empty or not before `today`: a start
+     after the target would turn the item's bar around. Such an item is
+     overdue; say so, and that `/heavyflow:plan-dates` moves its dates.
+
+   ```text
+   gh project item-edit --id <items[0].project.itemId> --project-id <project.projectId> --field-id <project.startDateFieldId> --date <today>
+   ```
+
 ## 5. Report
 
-Report the issue, the branch, the pull request URL, and the documents to
-read before implementing: `items[0].reference` and what it points to. Say
+Report the issue, the branch, the pull request URL, the start date that was
+set or why none was, the item's target date if it has one, and the documents
+to read before implementing: `items[0].reference` and what it points to. Say
 that `/heavyflow:task-finish` ends the task. Commit subjects on this branch
 start with `<ID>: `.

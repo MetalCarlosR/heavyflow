@@ -80,7 +80,8 @@ wants bars on the roadmap view. A proposal follows these rules:
 | The target date is not after the due date of the item's milestone. | The milestone is the agreed limit. |
 | The target date is not before the target date of an item it depends on, and the start date is after that date. | The item cannot start before its dependency is merged. |
 | Items that cannot be in progress at the same time do not overlap. | The developer said how many items run in parallel. |
-| An item that is in progress keeps its start date. | The work has already begun. |
+| An item that is in progress keeps its start date. | The work has already begun; `/heavyflow:task-start` set the date when the item was claimed. |
+| An item that is not started needs no start date. | `/heavyflow:task-start` sets it on the day the item is claimed. Propose one only where the developer wants the planned bars on the roadmap view. |
 
 Show the proposal as one table: ID, item, milestone with its due date, the
 items it depends on, the current target date, the proposed start date, the

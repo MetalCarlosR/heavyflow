@@ -84,7 +84,7 @@ repository.
 | Command | Use it to |
 | --- | --- |
 | `/heavyflow:orchestrate` | Make a session the project's orchestrator: see what is in progress, ready, and blocked, and hand ready items to sub-sessions with a recommended model and effort. |
-| `/heavyflow:task-start <ID>` | Claim a tracker item: check it is ready, create its branch, open its draft pull request, assign its issue. `--check` only reports. |
+| `/heavyflow:task-start <ID>` | Claim a tracker item: check it is ready, create its branch, open its draft pull request, assign its issue, set its start date. `--check` only reports. |
 | `/heavyflow:task-finish` | Run the project's validation commands, the checks, and the reviewer once; mark the pull request ready. |
 | `/heavyflow:task-merge [number]` | Check the merge gate, ask you once, squash merge, and clean up. |
 | `/heavyflow:tracker-sync` | Give tracker rows added later their issues and Project items. |

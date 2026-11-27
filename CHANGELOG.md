@@ -30,7 +30,8 @@ First version.
   discusses them with the developer, and sets them on the GitHub Project
   with `Set-ItemDates.ps1` after a dry run. The item report shows each
   item's dates and whether it is overdue, and the orchestrator reports
-  overdue items and prefers earlier target dates.
+  overdue items and prefers earlier target dates. `task-start` sets an
+  item's start date to the day it is claimed, when it has none.
 
 Not yet verified against GitHub itself: creating issues and a Project,
 setting item dates, the merge, the merge gate with real checks, the Project

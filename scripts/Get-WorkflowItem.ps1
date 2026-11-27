@@ -10,6 +10,7 @@ pull requests, and GitHub Project, and prints one JSON object:
   repository   owner/name
   baseBranch   the branch tasks start from and merge into
   viewer       the signed-in GitHub user
+  today        today's date as YYYY-MM-DD, for a date that a skill sets
   project      the identifiers a status or date change needs: projectId,
                statusFieldId, the option id of each status, and the ids of
                the start and target date fields
@@ -102,6 +103,7 @@ try
                 repository = "$($config.repository.owner)/$($config.repository.name)"
                 baseBranch = [string]$config.repository.baseBranch
                 viewer = $state.viewer
+                today = (Get-Date).ToString('yyyy-MM-dd')
                 project = (Get-StatusEditTarget -Config $config -State $state)
                 summary = [pscustomobject]$summary
                 items = @($reports)

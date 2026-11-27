@@ -132,7 +132,7 @@ that Claude Code defines (`skills`, `agents`) keep their own spelling.
 | --- | --- | --- | --- |
 | `project-bootstrap` | `/heavyflow:project-bootstrap [phase]` | Walks the setup phases, with a confirmation point after each. | The developer asks to set up a project with this workflow, or to continue a setup already begun. |
 | `orchestrate` | `/heavyflow:orchestrate` | Makes the session the project's orchestrator: it reports state, chooses ready work, proposes sub-sessions, reviews their results, and reports to the developer. | A session is started as the orchestrator. |
-| `task-start` | `/heavyflow:task-start <ID> [--check]` | Claims a tracker item and sets up its branch and draft pull request. | Starting work on a tracker item; a brief says "Start with". |
+| `task-start` | `/heavyflow:task-start <ID> [--check]` | Claims a tracker item, sets up its branch and draft pull request, and sets its start date to today when it has none. | Starting work on a tracker item; a brief says "Start with". |
 | `task-finish` | `/heavyflow:task-finish` | Validates, documents, checks, reviews once, and marks the pull request ready. | The implementation on a task branch is complete. |
 | `task-merge` | `/heavyflow:task-merge [number]` | Checks the merge gate, asks the one merge question, squash merges, and cleans up. | A ready pull request is to be merged. |
 | `tracker-sync` | `/heavyflow:tracker-sync` | Creates the issues and Project items for tracker rows that have none, after a dry run, and writes their links into the tracker. | Rows were added to a tracker after the first conversion. |
@@ -428,7 +428,8 @@ method:
   commands' text is recorded in the config.
 - The paths the hook protects.
 - Start and target dates. They live only on the Project; the developer
-  decides them, and `plan-dates` proposes and sets them.
+  decides them, and `plan-dates` proposes and sets them. `task-start` sets
+  the start date on the day an item is claimed, when it has none.
 - Labels, milestone names, and dates.
 
 ## Example preferences
@@ -530,7 +531,7 @@ By the developer on 2026-11-27:
 | **Protective hook** | Installed per project on request, not registered by the plugin. |
 | **Items added after the first conversion** | A sync script that can run again, and a `tracker-sync` skill. Alternative: a one-time conversion, with later items created by hand. |
 | **Example preferences** | Committed as a general example with nothing personal in it. |
-| **Item dates** | A `plan-dates` skill proposes start and target dates, mainly the target date as the last day to finish an item, discusses them with the developer, and sets them through `gh` after a dry run. The dates live only on the Project, like status, so no document has to be kept in step. Alternative: dates set by hand on the Project. |
+| **Item dates** | A `plan-dates` skill proposes start and target dates, mainly the target date as the last day to finish an item, discusses them with the developer, and sets them through `gh` after a dry run. The dates live only on the Project, like status, so no document has to be kept in step. `task-start` sets the start date to the day an item is claimed, when it has none and the target date has not passed, so the roadmap view shows when work really began. Alternative: dates set by hand on the Project. |
 
 ### Lessons from the first batch
 

@@ -91,7 +91,7 @@ The last line is `Result: clean` when there are no blocking findings, and
 
 | Command | Does |
 | --- | --- |
-| `/heavyflow:task-start <ID>` | Checks the item is ready, creates its branch, pushes, opens the draft pull request, then assigns the issue and sets it `In progress`. `--check` only reports readiness. |
+| `/heavyflow:task-start <ID>` | Checks the item is ready, creates its branch, pushes, opens the draft pull request, then assigns the issue, sets it `In progress`, and sets its start date to today when it has none. `--check` only reports readiness. |
 | `/heavyflow:task-finish` | Runs the validation commands, updates current-state guides, runs the checks and the reviewer once, fixes blocking findings and adds the others to the pull request as follow-ups, pushes, marks the pull request ready, and posts the review. Works on branches without a tracker ID too, skipping the issue steps. |
 | `/heavyflow:task-merge [number]` | Checks the [merge gate](TeamWorkflow.md#merge-gate), asks the developer, squash merges, deletes the branch, and confirms the issues are closed and `Done`. |
 | `/heavyflow:tracker-sync` | Gives tracker rows added later their issues and Project items, after a dry run. |

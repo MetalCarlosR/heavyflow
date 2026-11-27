@@ -130,7 +130,7 @@ try
 
     # What /heavyflow:task-start does, step by step.
     $branch = 'dev/A1-farewell-function'
-    Test-Case 'Claim: branch, start commit, push, draft pull request, assignee, status' {
+    Test-Case 'Claim: branch, start commit, push, draft pull request, assignee, status, start date' {
         $report = (Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A1')).Output | ConvertFrom-Json
         Assert-True $report.items[0].ready 'A1 is ready before the claim'
 
@@ -145,12 +145,18 @@ try
         $edit = Invoke-Tool 'gh' @('project', 'item-edit', '--id', $report.items[0].project.itemId, '--project-id', $report.project.projectId,
             '--field-id', $report.project.statusFieldId, '--single-select-option-id', $report.project.statuses.inProgress.optionId)
         Assert-Equal 0 $edit.ExitCode "gh project item-edit ($($edit.Output))"
+        Assert-True ($report.today -match '^\d{4}-\d{2}-\d{2}$') 'the report says what day it is'
+        Assert-Equal '' $report.items[0].project.startDate 'A1 has no start date before the claim'
+        $started = Invoke-Tool 'gh' @('project', 'item-edit', '--id', $report.items[0].project.itemId, '--project-id', $report.project.projectId,
+            '--field-id', $report.project.startDateFieldId, '--date', $report.today)
+        Assert-Equal 0 $started.ExitCode "gh project item-edit for the start date ($($started.Output))"
 
         $after = ((Invoke-Plugin 'scripts/Get-WorkflowItem.ps1' @('-Id', 'A1')).Output | ConvertFrom-Json).items[0]
         Assert-Equal 'inProgress' $after.state 'state after the claim'
         Assert-Contains $after.reasons 'issue #1 is assigned to dev-one' 'assignee'
         Assert-Contains $after.reasons 'pull request #4' 'pull request'
         Assert-Contains $after.reasons "its Project status is 'In progress'" 'status'
+        Assert-Equal $report.today $after.project.startDate 'start date after the claim'
     }
 
     Test-Case 'Checks: the pull request is linked to its issue' {
