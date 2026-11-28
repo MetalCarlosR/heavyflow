@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.2 - 2026-11-28
 
 - The setup no longer says that the settings and the hook it writes take
   effect only in the next session. Claude Code applies them to the running
