@@ -28,8 +28,11 @@ You need Windows, Git for Windows, the GitHub CLI 2.72 or newer, and Claude
 Code. Your colleague gives you write access to the repository and to the
 GitHub Project; these are two separate settings on GitHub.
 
-1. Clone the project, or pull if you already have it.
-2. Install the plugin:
+1. Get your team's project, the one you will work in: clone its
+   repository, or pull if you already have it. This is not the heavyflow
+   repository; the plugin itself needs no clone.
+2. Install the plugin, from any folder. Claude Code fetches it from GitHub
+   and keeps its own copy:
 
    ```powershell
    claude plugin marketplace add MetalCarlosR/heavyflow
