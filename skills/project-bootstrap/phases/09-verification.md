@@ -52,6 +52,9 @@ Tell the developer:
   run;
 - what is left for them: lines the setup scripts marked `For the developer:`,
   proposals still open, and items that need a decision;
-- how to continue: start a new session and run `/heavyflow:orchestrate` to
-  plan work with sub-sessions, or `/heavyflow:task-start <ID>` to work on
-  one item in the session itself.
+- how to continue: run `/heavyflow:orchestrate` to plan work with
+  sub-sessions, or `/heavyflow:task-start <ID>` to work on one item in the
+  session itself. Both work in this session: the settings and the hook
+  written by the setup already apply here. A new session is a choice, not a
+  need; it starts with a short context and reads everything from the
+  documents.

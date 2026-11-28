@@ -107,8 +107,13 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/checks/Invoke-RepoChecks.ps1"
    ```
 
-Settings and hooks are read when a session starts. Tell the developer that
-they take effect in the next session.
+Claude Code watches the settings files and applies an edit to the running
+session, also for a `.claude/settings.json` that did not exist when the
+session started. The permission rules and the hook therefore apply in this
+session as soon as the files are written; no new session is needed, and
+this session can go on to orchestrate. Do not tell the developer otherwise.
+If a command that a rule allows still asks, or an edit to a protected path
+is not blocked, report what happened; a new session is then the fallback.
 
 ## Confirmation
 
