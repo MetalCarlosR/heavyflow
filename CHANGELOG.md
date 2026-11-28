@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.3 - 2026-11-29
 
 - [Joining a project](Documentation/JoiningAProject.md): a short guide to
   share with a developer who joins a project that is already set up.

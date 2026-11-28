@@ -6,7 +6,7 @@ author: Carlos Romero
 # out:
 #
 #     - uses: actions/checkout@v4
-#     - uses: MetalCarlosR/heavyflow@v0.1.2
+#     - uses: MetalCarlosR/heavyflow@v0.1.3
 #
 # The job needs read permission for contents, issues, and pull requests.
 # The checks read the project's .claude/heavyflow.json.

@@ -185,7 +185,7 @@ what, in a folder its config names. In a project's pull request workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: MetalCarlosR/heavyflow@v0.1.2
+- uses: MetalCarlosR/heavyflow@v0.1.3
 ```
 
 ## Preferences
