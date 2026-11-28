@@ -122,6 +122,8 @@ ask in the project, in plain words or with
 themselves, such as the sign-in and the branch prefix, apart from what needs
 someone else: write access to the repository or the Project, or the team's
 agreement to list them in `team.developers`.
+[Joining a project](Documentation/JoiningAProject.md) is a short guide to
+share with them: what the setup did, what they do once, and the daily work.
 
 Issue assignees and the Project's status show who has claimed what, and
 nobody's session starts an item that is someone else's. Phase 7 can add a
