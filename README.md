@@ -113,11 +113,19 @@ how your team approves pull requests, and records the answers in
 | `merge.approvals` | How many developers must approve. |
 | `merge.requestReview` | Whom `/heavyflow:task-finish` asks for a review: every other developer, nobody, or the logins you list. |
 
-Each developer installs the plugin, signs in to the GitHub CLI, and sets
-their own branch prefix. Issue assignees and the Project's status show who
-has claimed what, and nobody's session starts an item that is someone
-else's. Phase 7 can add a branch protection rule if you want GitHub itself
-to enforce the gate.
+One developer runs the setup; the others do not run it again, because
+everything it produces is shared through the repository and GitHub. Each
+other developer installs the plugin, signs in to the GitHub CLI, and sets
+their own branch prefix. To see what is still missing on their side, they
+ask in the project, in plain words or with
+`/heavyflow:project-bootstrap status`. The answer lists what they do
+themselves, such as the sign-in and the branch prefix, apart from what needs
+someone else: write access to the repository or the Project, or the team's
+agreement to list them in `team.developers`.
+
+Issue assignees and the Project's status show who has claimed what, and
+nobody's session starts an item that is someone else's. Phase 7 can add a
+branch protection rule if you want GitHub itself to enforce the gate.
 
 ## Working with it
 

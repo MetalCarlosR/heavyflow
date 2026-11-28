@@ -1266,6 +1266,92 @@ Test-Case 'Status: the script reports a project and its repository' {
 }
 
 # ---------------------------------------------------------------------------
+# One developer's own setup
+# ---------------------------------------------------------------------------
+
+function Get-DeveloperChecks
+{
+    # The developer report for a config text and facts, with its checks by name.
+    param([string] $ConfigText, [hashtable] $Facts)
+
+    $all = @{
+        ghInstalled = $true; login = 'dev-two'; loginError = ''; repositoryWrite = $true; repositoryError = ''
+        projectFound = $true; projectCanUpdate = $true; projectError = ''; branchPrefix = 'two'; gitName = 'Two'; gitEmail = 'two@example.com'
+    }
+    foreach ($key in $Facts.Keys)
+    {
+        $all[$key] = $Facts[$key]
+    }
+    $config = Read-HeavyflowConfig -Root (New-TestProject $ConfigText)
+    $report = Get-DeveloperStatusReport -Config $config -Facts ([pscustomobject]$all)
+    $byName = @{}
+    foreach ($check in $report.checks)
+    {
+        $byName[$check.name] = $check
+    }
+    return [pscustomobject]@{ Report = $report; Check = $byName }
+}
+
+$developerConfig = '{ "version": 1, "repository": { "owner": "example-owner", "name": "example" }, "project": { "number": 3 }, "team": { "developers": ["dev-one", "Dev-Two"] } }'
+
+Test-Case 'Developer: everything in place is ready' {
+    $result = Get-DeveloperChecks $developerConfig @{}
+    Assert-True $result.Report.ready 'ready'
+    Assert-Equal 0 @($result.Report.forYou).Count 'nothing for the developer'
+    Assert-Equal 0 @($result.Report.forTheTeam).Count 'nothing for the team'
+    Assert-Equal 'dev-two is named in team.developers' $result.Check['teamMember'].found 'the login is compared without regard to case'
+    Assert-Equal 'Project 3 of example-owner can be read and changed' $result.Check['projectAccess'].found 'the Project belongs to the repository owner by default'
+}
+
+Test-Case 'Developer: the settings of the clone are theirs to set' {
+    $result = Get-DeveloperChecks $developerConfig @{ branchPrefix = ''; gitEmail = '' }
+    Assert-True (-not $result.Report.ready) 'not ready'
+    Assert-Equal 'branchPrefix,gitIdentity' (@($result.Report.forYou) -join ',') 'for the developer'
+    Assert-Equal 0 @($result.Report.forTheTeam).Count 'nothing for the team'
+    Assert-Contains @($result.Check['branchPrefix'].todo) 'git config --local heavyflow.branchPrefix <name>' 'the command'
+}
+
+Test-Case 'Developer: access and team membership need someone else' {
+    $result = Get-DeveloperChecks $developerConfig @{ login = 'dev-three'; repositoryWrite = $false; projectCanUpdate = $false }
+    Assert-Equal 'repositoryAccess,projectAccess,teamMember' (@($result.Report.forTheTeam) -join ',') 'for the team'
+    Assert-Equal 0 @($result.Report.forYou).Count 'nothing for the developer'
+    Assert-Contains @($result.Check['teamMember'].found) 'dev-three is not named in team.developers (dev-one, Dev-Two)' 'who is named'
+    Assert-Contains @($result.Check['teamMember'].todo) "merge.approval is 'auto'" 'why it is a team decision'
+    Assert-Equal 'read access to example-owner/example, but no write access' $result.Check['repositoryAccess'].found 'the repository'
+}
+
+Test-Case 'Developer: a missing scope is theirs, a Project they cannot see is not' {
+    $scope = Get-DeveloperChecks $developerConfig @{ projectFound = $false; projectError = "Your token has not been granted the required scopes to execute this query." }
+    Assert-Equal 'you' $scope.Check['projectAccess'].by 'a missing scope'
+    Assert-Contains @($scope.Check['projectAccess'].todo) 'gh auth refresh -s project' 'the command'
+    $hidden = Get-DeveloperChecks $developerConfig @{ projectFound = $false; projectError = 'Could not resolve to a ProjectV2 with the number 3.' }
+    Assert-Equal 'team' $hidden.Check['projectAccess'].by 'a Project that is not visible'
+    Assert-Contains @($hidden.Check['projectAccess'].found) 'Could not resolve to a ProjectV2' 'the message from GitHub is kept'
+    $repository = Get-DeveloperChecks $developerConfig @{ repositoryWrite = $null; repositoryError = 'Not Found (HTTP 404)' }
+    Assert-Equal 'example-owner/example could not be read: Not Found (HTTP 404)' $repository.Check['repositoryAccess'].found 'a repository that is not visible'
+    Assert-Equal 'team' $repository.Check['repositoryAccess'].by 'who resolves it'
+}
+
+Test-Case 'Developer: without a sign-in, what depends on it is unknown' {
+    $signedOut = Get-DeveloperChecks $developerConfig @{ login = ''; loginError = 'To get started with GitHub CLI, please run: gh auth login' }
+    Assert-Equal 'signIn' (@($signedOut.Report.forYou) -join ',') 'for the developer'
+    Assert-Equal 'unknown,unknown,unknown' (@('repositoryAccess', 'projectAccess', 'teamMember' | ForEach-Object { $signedOut.Check[$_].state }) -join ',') 'the rest'
+    Assert-True (-not $signedOut.Report.ready) 'not ready'
+    $noCli = Get-DeveloperChecks $developerConfig @{ ghInstalled = $false; login = '' }
+    Assert-Equal 'gitHubCli' (@($noCli.Report.forYou) -join ',') 'without the GitHub CLI'
+    Assert-Equal 'unknown' $noCli.Check['signIn'].state 'the sign-in is then not checked'
+}
+
+Test-Case 'Developer: a setup that has not reached GitHub, and a team that names nobody' {
+    $result = Get-DeveloperChecks '{ "version": 1 }' @{}
+    Assert-Equal 'unknown' $result.Check['repositoryAccess'].state 'no repository in the config'
+    Assert-Equal 'unknown' $result.Check['projectAccess'].state 'no Project in the config'
+    Assert-Equal 'ok' $result.Check['teamMember'].state 'an empty list counts every collaborator'
+    Assert-True (-not $result.Report.ready) 'not ready while something is unknown'
+    Assert-Equal 0 (@($result.Report.forYou).Count + @($result.Report.forTheTeam).Count) 'but nothing is missing'
+}
+
+# ---------------------------------------------------------------------------
 # GitHub CLI
 # ---------------------------------------------------------------------------
 

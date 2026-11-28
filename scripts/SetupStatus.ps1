@@ -1,6 +1,7 @@
 # What a project already has, for the project-bootstrap skill: a survey of the
-# repository's files, and for each setup phase what is in place and what is
-# missing. Loaded after Common.ps1.
+# repository's files, for each setup phase what is in place and what is
+# missing, and what one developer still has to do in a project that is set
+# up. Loaded after Common.ps1.
 #
 # The functions here read the project folder and decide; they call neither Git
 # nor GitHub, so tests run them on a folder they build.
@@ -503,5 +504,185 @@ function Get-SetupStatusReport
         confirmedPhases = @($completed | Sort-Object)
         nextPhase = $next
         phases = $phases
+    }
+}
+
+# ---------------------------------------------------------------------------
+# One developer's own setup, for a project that is already set up
+# ---------------------------------------------------------------------------
+
+function Get-DeveloperStatusReport
+{
+    # What the developer at this machine still has to do before working in a
+    # project that someone else set up. The facts are gathered by
+    # Get-DeveloperStatus.ps1; this function only decides.
+    #
+    # Facts:
+    #   ghInstalled        whether the GitHub CLI was found
+    #   login              the signed-in GitHub login, or ''
+    #   loginError         gh's message when the login could not be read
+    #   repositoryWrite    $true, $false, or $null when it could not be read
+    #   repositoryError    gh's message for the latter
+    #   projectFound       whether the Project could be read
+    #   projectCanUpdate   whether this developer may change the Project
+    #   projectError       gh's message when the Project could not be read
+    #   branchPrefix       the Git setting heavyflow.branchPrefix, or ''
+    #   gitName, gitEmail  the Git settings user.name and user.email, or ''
+    #
+    # Each check has a state: ok, missing, or unknown. 'by' says who can
+    # resolve a missing one: 'you', the developer at this machine, or
+    # 'team', someone who owns the repository, the Project, or the config.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        [Parameter(Mandatory = $true)] $Facts
+    )
+
+    $checks = New-Object System.Collections.ArrayList
+    $add = {
+        param([string] $Name, [string] $State, [string] $Found, [string] $Todo = '', [string] $By = '')
+
+        [void]$checks.Add([pscustomobject]@{ name = $Name; state = $State; found = $Found.TrimEnd(' ', ':'); todo = $Todo; by = $By })
+    }
+
+    $ghInstalled = [bool](Get-PropertyValue $Facts 'ghInstalled' $false)
+    $login = [string](Get-PropertyValue $Facts 'login' '')
+    $repository = ''
+    if ((Test-ConfigValueSet $Config.repository.owner) -and (Test-ConfigValueSet $Config.repository.name))
+    {
+        $repository = "$($Config.repository.owner)/$($Config.repository.name)"
+    }
+    $projectNumber = 0
+    [void][int]::TryParse([string]$Config.project.number, [ref]$projectNumber)
+    $projectName = "Project $projectNumber of $($Config.project.owner)"
+
+    # The GitHub CLI and the sign-in.
+    if ($ghInstalled)
+    {
+        & $add 'gitHubCli' 'ok' 'the GitHub CLI is installed'
+    }
+    else
+    {
+        & $add 'gitHubCli' 'missing' 'the GitHub CLI (gh) was not found on PATH' 'Install it: winget install --id GitHub.cli' 'you'
+    }
+    if (-not $ghInstalled)
+    {
+        & $add 'signIn' 'unknown' 'not checked without the GitHub CLI'
+    }
+    elseif ($login)
+    {
+        & $add 'signIn' 'ok' "signed in to GitHub as $login"
+    }
+    else
+    {
+        $loginError = [string](Get-PropertyValue $Facts 'loginError' '')
+        & $add 'signIn' 'missing' "not signed in to GitHub: $loginError" 'Run these yourself: gh auth login, then gh auth refresh -s project' 'you'
+    }
+
+    # Write access to the repository: a task's branch is pushed to it.
+    if (-not $repository)
+    {
+        & $add 'repositoryAccess' 'unknown' 'the config names no repository yet; the setup has not reached GitHub'
+    }
+    elseif (-not $login)
+    {
+        & $add 'repositoryAccess' 'unknown' 'not checked without a sign-in'
+    }
+    else
+    {
+        $write = Get-PropertyValue $Facts 'repositoryWrite' $null
+        if ($null -eq $write)
+        {
+            $repositoryError = [string](Get-PropertyValue $Facts 'repositoryError' '')
+            & $add 'repositoryAccess' 'missing' "$repository could not be read: $repositoryError" "Ask an owner of $repository for write access; a repository you cannot see reads as not found." 'team'
+        }
+        elseif ([bool]$write)
+        {
+            & $add 'repositoryAccess' 'ok' "write access to $repository"
+        }
+        else
+        {
+            & $add 'repositoryAccess' 'missing' "read access to $repository, but no write access" "Ask an owner of $repository for write access: a task's branch is pushed there." 'team'
+        }
+    }
+
+    # The Project: claiming an item sets its status and start date on it.
+    if ($projectNumber -le 0)
+    {
+        & $add 'projectAccess' 'unknown' 'the config names no GitHub Project yet; the setup has not created it'
+    }
+    elseif (-not $login)
+    {
+        & $add 'projectAccess' 'unknown' 'not checked without a sign-in'
+    }
+    elseif ([bool](Get-PropertyValue $Facts 'projectFound' $false))
+    {
+        if ([bool](Get-PropertyValue $Facts 'projectCanUpdate' $false))
+        {
+            & $add 'projectAccess' 'ok' "$projectName can be read and changed"
+        }
+        else
+        {
+            & $add 'projectAccess' 'missing' "$projectName can be read, but not changed" 'Ask the owner of the Project for write access to it: claiming an item sets its status and start date there.' 'team'
+        }
+    }
+    else
+    {
+        $projectError = [string](Get-PropertyValue $Facts 'projectError' '')
+        if ($projectError -match 'scope')
+        {
+            & $add 'projectAccess' 'missing' 'the GitHub CLI sign-in lacks the project scope' 'Run this yourself: gh auth refresh -s project' 'you'
+        }
+        else
+        {
+            & $add 'projectAccess' 'missing' "$projectName could not be read: $projectError" 'Ask the owner of the Project for write access to it; a Project you cannot see reads as not found.' 'team'
+        }
+    }
+
+    # Whether the config counts this developer as one.
+    $developers = @(@(Get-PropertyValue (Get-PropertyValue $Config 'team') 'developers' @()) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    if (-not $login)
+    {
+        & $add 'teamMember' 'unknown' 'not checked without a sign-in'
+    }
+    elseif ($developers.Count -eq 0)
+    {
+        & $add 'teamMember' 'ok' 'team.developers is empty, so every collaborator of the repository counts as a developer'
+    }
+    elseif (@($developers | Where-Object { $_ -ieq $login }).Count -gt 0)
+    {
+        & $add 'teamMember' 'ok' "$login is named in team.developers"
+    }
+    else
+    {
+        & $add 'teamMember' 'missing' "$login is not named in team.developers ($($developers -join ', '))" "Agree with the other developers on adding $login to team.developers. It changes who approves a pull request (merge.approval is '$($Config.merge.approval)'), so it is a team decision, made in a pull request." 'team'
+    }
+
+    # Settings of this clone.
+    $prefix = [string](Get-PropertyValue $Facts 'branchPrefix' '')
+    if ($prefix)
+    {
+        & $add 'branchPrefix' 'ok' "branch prefix: $prefix"
+    }
+    else
+    {
+        & $add 'branchPrefix' 'missing' 'no branch prefix is set in this clone' 'Choose a short lowercase name and store it: git config --local heavyflow.branchPrefix <name>' 'you'
+    }
+    if ([string](Get-PropertyValue $Facts 'gitName' '') -and [string](Get-PropertyValue $Facts 'gitEmail' ''))
+    {
+        & $add 'gitIdentity' 'ok' 'Git has a user name and an email for commits'
+    }
+    else
+    {
+        & $add 'gitIdentity' 'missing' 'Git has no user name or no email, so a commit fails' 'Set them yourself: git config --global user.name "<name>" and git config --global user.email "<email>"' 'you'
+    }
+
+    $missing = @($checks | Where-Object { $_.state -eq 'missing' })
+    $unknown = @($checks | Where-Object { $_.state -eq 'unknown' })
+    return [pscustomobject]@{
+        login = $login
+        ready = (($missing.Count -eq 0) -and ($unknown.Count -eq 0))
+        forYou = @($missing | Where-Object { $_.by -eq 'you' } | ForEach-Object { $_.name })
+        forTheTeam = @($missing | Where-Object { $_.by -eq 'team' } | ForEach-Object { $_.name })
+        checks = @($checks)
     }
 }

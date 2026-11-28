@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: Use when a project, new or with existing code, is to be set up with the heavyflow workflow (charter, conventions, decisions, tracker, GitHub issues and Project), when a setup begun earlier is to be continued, when the developer asks what a setup still lacks, or when the files heavyflow generated in a project should be refreshed after a plugin update.
+description: Use when a project, new or with existing code, is to be set up with the heavyflow workflow (charter, conventions, decisions, tracker, GitHub issues and Project), when a setup begun earlier is to be continued, when the developer asks what a setup still lacks, when a developer joins a project that a colleague already set up and asks what is left for them to do, or when the files heavyflow generated in a project should be refreshed after a plugin update.
 argument-hint: "[phase number | status | refresh]"
 ---
 
@@ -18,6 +18,11 @@ Arguments: `$ARGUMENTS`. A number runs that phase, again if it was already
 done. `status` and `refresh` are described under [status](#status) and
 [refresh](#refresh). With no argument, continue with the first phase that is
 not completed.
+
+One request is not a phase at all: a developer who says that someone else
+set the project up, and asks what is left for them, gets the answer under
+[A developer who joins](#a-developer-who-joins), whatever phase the setup
+is at.
 
 The setup works for a new project and for one that already has code or
 documentation. For the second, phase 0 first understands the project and
@@ -136,9 +141,51 @@ nothing.
    what needs the developer's decision, such as open proposals and items
    marked `Decision needed`. Then name the next phase and what it will
    produce.
+5. If the project has a config, also report the developer's own setup, as
+   under [A developer who joins](#a-developer-who-joins).
 
 The script sees whether the pieces exist, not whether their content is
 right; say so when a phase is `unconfirmed`.
+
+## A developer who joins
+
+The setup belongs to the project, not to a person: its documents, config,
+and settings come with the repository, and its issues and Project are on
+GitHub. A developer who joins a project that is already set up does not run
+the phases again. What is theirs is a GitHub sign-in with access, and a few
+Git settings in their clone.
+
+1. Run the developer check, which only reads:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>/scripts/Get-DeveloperStatus.ps1"
+   ```
+
+   If it prints a line that starts with `heavyflow:`, show it and stop: the
+   project has no setup to join yet.
+2. Report three lists from its output:
+   - **In place:** the checks whose state is `ok`, one line each.
+   - **For you:** the checks named in `forYou`, each with its `todo`. A
+     command that signs in or changes a scope is the developer's to run;
+     give it and wait, as the credentials rule says.
+   - **For the team:** the checks named in `forTheTeam`, each with its
+     `todo` and whom to ask: an owner of the repository or of the Project,
+     or the other developers.
+   A check whose state is `unknown` could not be answered; say why, from
+   its `found`. When the config names no repository or no Project, the
+   project's own setup is unfinished, and whoever runs it continues it.
+3. The branch prefix is the one thing to set here. If it is missing, ask
+   the developer for a short lowercase name and store it, on their answer,
+   with `git config --local heavyflow.branchPrefix <name>`.
+4. Do not add the developer to `team.developers` yourself. It changes who
+   approves a pull request, so the developers decide it together. If the
+   developer says the team has agreed, make the change on a branch with the
+   team workflow's "Merge gate" section brought in line, and open a pull
+   request for the others, as for any other change.
+5. Close with where to go next: the documents the config lists in
+   `documents.readFirst`, which include the development setup guide with
+   the project's own tools; `/heavyflow:task-start <ID> --check` to see
+   whether an item is free; and `/heavyflow:orchestrate` to plan work.
 
 ## Refresh
 
@@ -152,18 +199,23 @@ heavyflow command that has since changed.
    `<plugin>/templates/claude/hooks/`, and the release tag in
    `.github/workflows/RepoChecks.yml` with `version` in
    `<plugin>/.claude-plugin/plugin.json`.
-2. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
+2. Compare the allow rules for the heavyflow scripts in
+   `.claude/settings.json` with those in
+   `<plugin>/templates/claude/settings.json`, and list the rules the
+   template has and the settings lack. A script without its rule still
+   runs; Claude Code then asks each time.
+3. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
    config's keys with `<plugin>/templates/heavyflow.json` and list keys the
    template has and the config lacks, with their defaults. Where a missing
    key is a choice about how the team works, such as `team.developers` or
    the `merge.approval` settings, put the choice to the developer as phase
    6 does, instead of writing the default.
-3. Compare what the project's own documents say the heavyflow commands do
+4. Compare what the project's own documents say the heavyflow commands do
    with what they do now: the project tracker, the team workflow, and the
    agent tooling guide against their templates in
    `<plugin>/templates/Documentation/`, and against
    `<plugin>/CHANGELOG.md`. A statement that a plugin update made untrue,
    such as which command sets an item's dates, is listed with the corrected
    sentence. The project's own content in those documents is not compared.
-4. Show the differences and ask which to apply. Apply them on a branch and
+5. Show the differences and ask which to apply. Apply them on a branch and
    open a pull request, as for any other change.

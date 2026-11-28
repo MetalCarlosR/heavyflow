@@ -95,8 +95,9 @@ heavyflow/                          the repository; the local folder may keep it
 ├── scripts/                        run from the plugin by the skills
 │   ├── Common.ps1                  config, tracker parsing, GitHub helpers
 │   ├── SetupCommon.ps1             planning and text helpers of the setup scripts
-│   ├── SetupStatus.ps1             the file survey and the state of each phase
+│   ├── SetupStatus.ps1             the file survey, the state of each phase, one developer's own setup
 │   ├── Get-SetupStatus.ps1
+│   ├── Get-DeveloperStatus.ps1
 │   ├── Get-WorkflowConfig.ps1
 │   ├── Get-WorkflowItem.ps1
 │   ├── Test-MergeGate.ps1
@@ -168,6 +169,15 @@ existing issues are adopted rather than created again.
 `/heavyflow:project-bootstrap status` gives the same per-phase report at any
 time, from `Get-SetupStatus.ps1`, the checks, and the dry runs of the two
 setup scripts. It changes nothing.
+
+The setup belongs to the project, so a second developer does not run it.
+What each developer brings is checked by `Get-DeveloperStatus.ps1`: the
+GitHub sign-in, write access to the repository and the Project, whether
+`team.developers` names them, the branch prefix, and the Git identity. Its
+report separates what the developer resolves from what needs an owner or a
+team decision. The skill stores the branch prefix on the developer's answer
+and leaves `team.developers` to a pull request, because that list decides
+who approves.
 
 | # | Phase | Produces | Confirmation |
 | --- | --- | --- | --- |
@@ -303,6 +313,7 @@ dry run that the developer approved.
 | `Get-WorkflowItem.ps1 -Id <ID>` or `-All` | Reads | Prints an item's issue, assignees, milestone, dependencies and their states, Project status, start and target dates, whether it is overdue, open pull requests, whether it is ready, every reason it is not, and the identifiers a status or date change needs. `-All` lists every item, for the orchestrator. |
 | `Test-MergeGate.ps1 -PullRequest <n>` | Reads | Prints each gate condition with pass or fail and the reason. |
 | `Get-SetupStatus.ps1 [-NoSurvey]` | Reads | Prints a survey of the repository's files, with the documentation, the build files, and a rough size of the code, and for each setup phase what exists, what is missing, and its state. Does not contact GitHub. Works on a project without a config. |
+| `Get-DeveloperStatus.ps1` | Reads | For the developer at this machine, in a project that is set up: whether the GitHub CLI is installed and signed in, whether the login may push to the repository and change the Project, whether `team.developers` names it, and whether the branch prefix and the Git identity are set. Each check is `ok`, `missing`, or `unknown`, with what to do and by whom. Reads GitHub. |
 | `Initialize-GitHubProject.ps1 [-DryRun]` | Writes | Creates the milestones and the Project, links it to the repository, sets the Status options, and adds the System, Tracker ID, Start date, and Target date fields. Safe to run again. |
 | `Sync-TrackerIssues.ps1 [-DryRun]` | Writes | Creates an issue for every tracker row that has none, with its milestone and `Depends on:` line, adds it to the Project with its fields, and reports the issue numbers to write into the tracker. With `-AdoptFile`, the issues it names become the issues of tracker items instead of new ones being created: each keeps its number and text and gets the item's title, milestone, and tracker lines. |
 | `Set-ItemDates.ps1 -PlanFile <file>` or `-Id <ID> -Start <date> -Target <date>`, `[-DryRun]` | Writes | Checks the requested start and target dates of items, prints what would change, and sets them on the Project. An ID without an issue on the Project, a text that is not a date, or a start after its target stops the run with nothing changed. A target after the milestone's due date, before a dependency's target, or in the past is printed as a note. |

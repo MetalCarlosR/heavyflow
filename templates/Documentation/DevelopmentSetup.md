@@ -78,6 +78,11 @@ if it is missing:
 git config --local heavyflow.branchPrefix <your-short-name>
 ```
 
+The project is already set up; you do not run the setup again. To see what
+is still missing on your side, such as access to the repository or to the
+GitHub Project, ask in Claude Code what is left for you to do, or run
+`/heavyflow:project-bootstrap status`.
+
 ## Repository checks
 
 See the [repository checks guide](RepoChecks.md). In Claude Code, ask the

@@ -9,6 +9,14 @@ workflow.
 - The setup no longer says that the settings and the hook it writes take
   effect only in the next session. Claude Code applies them to the running
   session, so the session that ran the setup can orchestrate right away.
+- A developer who joins a project that is already set up can ask what is
+  left for them. `Get-DeveloperStatus.ps1` checks their sign-in, their
+  access to the repository and the Project, whether `team.developers` names
+  them, their branch prefix, and their Git identity, and
+  `/heavyflow:project-bootstrap status` reports it: what they do
+  themselves, apart from what needs an owner or a team decision.
+- `/heavyflow:project-bootstrap refresh` lists permission rules for
+  heavyflow scripts that the template has and the project's settings lack.
 
 ## 0.1.1 - 2026-11-27
 

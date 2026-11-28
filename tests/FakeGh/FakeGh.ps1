@@ -18,7 +18,10 @@ PowerShell and Git Bash find it as "gh" when its folder is first on PATH.
 
 The state file holds: repository, viewer, collaborators, milestones,
 settings, issues, pullRequests, project, items, and fields, in the shapes the
-real CLI prints. New-ScratchProject.ps1 writes a starting state.
+real CLI prints. New-ScratchProject.ps1 writes a starting state. An optional
+"access" object limits what the viewer may do: repositoryRead,
+repositoryPush, projectScope, projectRead, and projectUpdate, each true
+unless set to false.
 
 --json prints whole objects, whatever fields are asked for. --jq knows only
 the few expressions the plugin uses.
@@ -775,6 +778,24 @@ if ($group -eq 'api')
             Write-Output '{"data":{"updateProjectV2Field":{"projectV2Field":{"id":"PVTSSF_fake_status"}}}}'
             exit 0
         }
+        if ($query -match 'viewerCanUpdate')
+        {
+            # What one developer may do is in the state's "access" object;
+            # without it, the viewer may read and change the Project.
+            $access = Get-Value $state 'access' (New-Object psobject)
+            if (-not [bool](Get-Value $access 'projectScope' $true))
+            {
+                Stop-Fake "Your token has not been granted the required scopes to execute this query. The 'title' field requires one of the following scopes: ['read:project']."
+            }
+            if (-not [bool](Get-Value $access 'projectRead' $true))
+            {
+                Stop-Fake "Could not resolve to a ProjectV2 with the number $($fieldValues['number'])."
+            }
+            Write-Json ([pscustomobject]@{ data = [pscustomobject]@{ repositoryOwner = [pscustomobject]@{ projectV2 = [pscustomobject]@{
+                                title = [string](Get-Value $state.project 'title' '')
+                                viewerCanUpdate = [bool](Get-Value $access 'projectUpdate' $true) } } } })
+            exit 0
+        }
         if ($query -match 'views\s*\(')
         {
             Write-Json ([pscustomobject]@{ data = [pscustomobject]@{ user = [pscustomobject]@{ projectV2 = [pscustomobject]@{
@@ -812,6 +833,16 @@ if ($group -eq 'api')
         {
             Write-Json @(@($state.milestones) | ForEach-Object { [pscustomobject]@{ title = $_ } })
         }
+        exit 0
+    }
+    if (($endpoint -match '^repos/[^/]+/[^/]+$') -and ($jq -eq '.permissions.push'))
+    {
+        $access = Get-Value $state 'access' (New-Object psobject)
+        if (-not [bool](Get-Value $access 'repositoryRead' $true))
+        {
+            Stop-Fake 'Not Found (HTTP 404)'
+        }
+        Write-Output ([string][bool](Get-Value $access 'repositoryPush' $true)).ToLowerInvariant()
         exit 0
     }
     if ($endpoint -match '^repos/[^/]+/[^/]+$')

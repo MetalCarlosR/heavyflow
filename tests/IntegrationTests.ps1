@@ -128,6 +128,50 @@ try
         Assert-True ($result.Output -notmatch 'NativeCommandError') 'no PowerShell error noise'
     }
 
+    Test-Case 'Developer: someone with access and a branch prefix is ready' {
+        $result = Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1'
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        $report = $result.Output | ConvertFrom-Json
+        Assert-Equal 'dev-one' $report.login 'login'
+        Assert-True $report.ready 'ready'
+        Assert-Equal 7 @($report.checks).Count 'checks'
+        Assert-Equal 'ok' (@($report.checks | ForEach-Object { $_.state } | Select-Object -Unique) -join ',') 'every state'
+        Assert-Contains @($report.checks | ForEach-Object { $_.found }) 'Project 1 of example-owner can be read and changed' 'the Project'
+        Assert-Contains @($report.checks | ForEach-Object { $_.found }) 'write access to example-owner/scratch-project' 'the repository'
+    }
+
+    Test-Case 'Developer: what is missing is split into what they do and what the team does' {
+        $original = [System.IO.File]::ReadAllText($statePath)
+        try
+        {
+            $changed = $original | ConvertFrom-Json
+            $changed.viewer = 'dev-two'
+            Add-Member -InputObject $changed -MemberType NoteProperty -Name 'access' -Value ([pscustomobject]@{ repositoryPush = $false; projectUpdate = $false })
+            [System.IO.File]::WriteAllText($statePath, (ConvertTo-Json -InputObject $changed -Depth 30), $utf8)
+            [void](Invoke-Tool 'git' @('config', '--local', '--unset', 'heavyflow.branchPrefix'))
+
+            $result = Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1'
+            Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+            $report = $result.Output | ConvertFrom-Json
+            Assert-Equal 'dev-two' $report.login 'login'
+            Assert-True (-not $report.ready) 'not ready'
+            Assert-Equal 'branchPrefix' (@($report.forYou) -join ',') 'for the developer'
+            Assert-Equal 'repositoryAccess,projectAccess' (@($report.forTheTeam) -join ',') 'for the team'
+
+            $changed.access = [pscustomobject]@{ projectScope = $false }
+            [System.IO.File]::WriteAllText($statePath, (ConvertTo-Json -InputObject $changed -Depth 30), $utf8)
+            $report = (Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1').Output | ConvertFrom-Json
+            Assert-Equal 'projectAccess,branchPrefix' (@($report.forYou) -join ',') 'a missing scope is the developer''s own to fix'
+            Assert-Contains @($report.checks | ForEach-Object { $_.todo }) 'gh auth refresh -s project' 'the command to run'
+        }
+        finally
+        {
+            [System.IO.File]::WriteAllText($statePath, $original, $utf8)
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.branchPrefix', 'dev'))
+        }
+        Assert-True ((Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1').Output | ConvertFrom-Json).ready 'ready again once restored'
+    }
+
     # What /heavyflow:task-start does, step by step.
     $branch = 'dev/A1-farewell-function'
     Test-Case 'Claim: branch, start commit, push, draft pull request, assignee, status, start date' {

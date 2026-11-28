@@ -57,4 +57,8 @@ Tell the developer:
   session itself. Both work in this session: the settings and the hook
   written by the setup already apply here. A new session is a choice, not a
   need; it starts with a short context and reads everything from the
-  documents.
+  documents;
+- for a project with several developers: the others do not run the setup.
+  Each installs the plugin and asks `/heavyflow:project-bootstrap status`
+  what is left for them, which checks their sign-in, their access to the
+  repository and the Project, and their branch prefix.
