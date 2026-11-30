@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.4 - 2026-11-30
 
 - Each developer can choose their own models and effort range for the
   sub-sessions they start, with the Git settings `heavyflow.models`,
