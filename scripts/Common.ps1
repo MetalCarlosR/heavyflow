@@ -481,6 +481,76 @@ function Test-HeavyflowConfig
     return $problems
 }
 
+function Set-PersonalModelChoice
+{
+    # Applies one developer's own choice of models and effort to the config.
+    #
+    # The models block of the config is the project's and is shared. A
+    # developer who wants other models, or another effort range, for the
+    # sub-sessions they start sets it for themselves as Git settings, like
+    # the branch prefix: Git settings are personal, are never committed, and
+    # are the same in every worktree of a clone.
+    #
+    #   heavyflow.models         the preferred models, separated by commas
+    #   heavyflow.minimumEffort  the lowest effort
+    #   heavyflow.maximumEffort  the highest effort
+    #
+    # The reviewer's model and effort stay the project's: its report can be
+    # what approves a pull request, so it is the same for every developer.
+    #
+    # Changes $Config.models and returns which values were replaced, the
+    # project's own values, and the problems found in the settings.
+    param(
+        [Parameter(Mandatory = $true)] $Config,
+        $Personal
+    )
+
+    $project = [pscustomobject]@{
+        preferred = @($Config.models.preferred)
+        minimumEffort = [string]$Config.models.minimumEffort
+        maximumEffort = [string]$Config.models.maximumEffort
+    }
+    $applied = @()
+    $problems = @()
+
+    $models = @(([string](Get-PropertyValue $Personal 'models' '')).Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($models.Count -gt 0)
+    {
+        $Config.models.preferred = $models
+        $applied += 'preferred'
+    }
+    foreach ($name in @('minimumEffort', 'maximumEffort'))
+    {
+        $value = ([string](Get-PropertyValue $Personal $name '')).Trim()
+        if (-not $value)
+        {
+            continue
+        }
+        if ([array]::IndexOf($script:HeavyflowEfforts, $value) -lt 0)
+        {
+            $problems += "your Git setting heavyflow.$name is '$value'; it must be one of: $($script:HeavyflowEfforts -join ', ')"
+            continue
+        }
+        $Config.models.$name = $value
+        $applied += $name
+    }
+    if (($problems.Count -eq 0) -and ($applied.Count -gt 0))
+    {
+        $minimum = [array]::IndexOf($script:HeavyflowEfforts, [string]$Config.models.minimumEffort)
+        $maximum = [array]::IndexOf($script:HeavyflowEfforts, [string]$Config.models.maximumEffort)
+        if ($minimum -gt $maximum)
+        {
+            $problems += "with your Git settings the lowest effort, $($Config.models.minimumEffort), is higher than the highest, $($Config.models.maximumEffort); set heavyflow.minimumEffort and heavyflow.maximumEffort so that they fit together"
+        }
+    }
+
+    return [pscustomobject]@{
+        applied = @($applied)
+        project = $project
+        problems = @($problems)
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Trackers
 # ---------------------------------------------------------------------------

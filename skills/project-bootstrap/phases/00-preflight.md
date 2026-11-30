@@ -46,7 +46,11 @@ config.
      models `Opus 5.5` and `Fable`, effort from `high` to `max`, and the
      reviewer on `fable` at `xhigh`. If this environment offers other models,
      show the ones it offers. Efforts are `low`, `medium`, `high`, `xhigh`,
-     `max`;
+     `max`. These are the project's values, shared by its developers. A
+     developer who wants other models or another effort range for their own
+     sub-sessions sets the Git settings `heavyflow.models`,
+     `heavyflow.minimumEffort`, and `heavyflow.maximumEffort`; the
+     reviewer's model and effort stay the project's;
    - where the developer answers questions and merge requests from
      sub-sessions: in the orchestrator's chat (default) or in each
      sub-session's own chat;

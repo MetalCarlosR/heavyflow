@@ -10,7 +10,20 @@ file leaves out, and validates the result.
 -Require names the groups of values the caller needs filled in:
 repository, project, tracker. Several are given separated by commas.
 
+The models block is the project's and is shared. A developer's own choice,
+for the sub-sessions they start, comes from their Git settings and takes its
+place in the output:
+
+    git config --local heavyflow.models "<model>, <model>"
+    git config --local heavyflow.minimumEffort <effort>
+    git config --local heavyflow.maximumEffort <effort>
+
+With --global instead of --local a setting holds for every project on the
+machine. The reviewer's model and effort are never replaced.
+
 Prints one JSON object with the project folder and the config, and exits 0.
+When a developer's settings replaced anything, the object also has
+personalModels: which values were replaced, and the project's own values.
 When the file is missing or a value is wrong or missing, prints one line per
 problem, each starting with "heavyflow config:", and exits 1.
 
@@ -65,11 +78,44 @@ try
         exit 1
     }
 
-    Write-Output (ConvertTo-JsonText ([pscustomobject]@{
-                root = $Root.Replace('\', '/')
-                configFile = '.claude/heavyflow.json'
-                config = $config
-            }))
+    # The developer's own models and effort, from their Git settings.
+    $personal = [pscustomobject]@{ models = ''; minimumEffort = ''; maximumEffort = '' }
+    foreach ($name in @('models', 'minimumEffort', 'maximumEffort'))
+    {
+        try
+        {
+            $personal.$name = Invoke-ToolText -Name 'git' -Arguments @('config', '--get', "heavyflow.$name") -Location $Root
+        }
+        catch
+        {
+            # Not set, or no Git: the project's value stays.
+            $personal.$name = ''
+        }
+    }
+    $choice = Set-PersonalModelChoice -Config $config -Personal $personal
+    if (@($choice.problems).Count -gt 0)
+    {
+        foreach ($problem in @($choice.problems))
+        {
+            Write-Output "heavyflow config: $problem"
+        }
+        exit 1
+    }
+
+    $output = [ordered]@{
+        root = $Root.Replace('\', '/')
+        configFile = '.claude/heavyflow.json'
+        config = $config
+    }
+    if (@($choice.applied).Count -gt 0)
+    {
+        $output['personalModels'] = [pscustomobject]@{
+            applied = @($choice.applied)
+            from = 'the Git settings heavyflow.models, heavyflow.minimumEffort, and heavyflow.maximumEffort'
+            project = $choice.project
+        }
+    }
+    Write-Output (ConvertTo-JsonText ([pscustomobject]$output))
     exit 0
 }
 catch

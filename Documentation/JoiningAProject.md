@@ -107,6 +107,24 @@ This works for one item and for a large batch. A new tracker section or a
 new milestone needs a small addition to the config or the Project first;
 `tracker-sync` says which.
 
+## Your own models and effort
+
+The project's config names the models and the effort range the orchestrator
+recommends from. They are shared. To use others for the sub-sessions you
+start, set your own; nobody else is affected:
+
+```powershell
+git config --local heavyflow.models "<model>, <model>"
+git config --local heavyflow.minimumEffort <effort>
+git config --local heavyflow.maximumEffort <effort>
+```
+
+Efforts are `low`, `medium`, `high`, `xhigh`, and `max`. With `--global`
+instead of `--local`, a setting holds for every project on your machine.
+The reviewer agent's model and effort stay the project's for everyone,
+because its report can be what approves a pull request. The model of the
+session you type in is your own choice in Claude Code, as always.
+
 ## What is always asked
 
 Whatever else is automated, a session asks you before it merges a pull

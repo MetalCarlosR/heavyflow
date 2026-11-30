@@ -4,6 +4,14 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
+## Unreleased
+
+- Each developer can choose their own models and effort range for the
+  sub-sessions they start, with the Git settings `heavyflow.models`,
+  `heavyflow.minimumEffort`, and `heavyflow.maximumEffort`. They take the
+  place of the project's for that developer alone; the reviewer's model and
+  effort stay the project's.
+
 ## 0.1.3 - 2026-11-29
 
 - [Joining a project](Documentation/JoiningAProject.md): a short guide to

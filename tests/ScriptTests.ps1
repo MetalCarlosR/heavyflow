@@ -166,6 +166,49 @@ Test-Case 'Config script: prints the config as JSON' {
     Assert-Equal 'checkpoint' (@($parsed.config.tracker.priorityLabels) -join ',') 'priority labels'
 }
 
+function Get-PersonalChoice
+{
+    # A config with the project's models, and one developer's settings applied.
+    param([hashtable] $Personal)
+
+    $config = Read-HeavyflowConfig -Root (New-TestProject '{ "version": 1, "models": { "preferred": ["Opus 5.5", "Fable"], "minimumEffort": "high", "maximumEffort": "max", "reviewer": { "model": "fable", "effort": "xhigh" } } }')
+    $choice = Set-PersonalModelChoice -Config $config -Personal ([pscustomobject]$Personal)
+    return [pscustomobject]@{ Config = $config; Choice = $choice }
+}
+
+Test-Case 'Personal models: without settings the project''s values stay' {
+    $result = Get-PersonalChoice @{ models = ''; minimumEffort = ''; maximumEffort = '' }
+    Assert-Equal 0 @($result.Choice.applied).Count 'nothing applied'
+    Assert-Equal 0 @($result.Choice.problems).Count 'no problems'
+    Assert-Equal 'Opus 5.5,Fable' (@($result.Config.models.preferred) -join ',') 'models'
+    $none = Get-PersonalChoice @{}
+    Assert-Equal 0 @($none.Choice.applied).Count 'settings that are absent'
+}
+
+Test-Case 'Personal models: a developer''s settings replace the project''s' {
+    $result = Get-PersonalChoice @{ models = ' Sonnet 5.5 ,Haiku 5.5, '; minimumEffort = 'medium'; maximumEffort = '' }
+    Assert-Equal 'preferred,minimumEffort' (@($result.Choice.applied) -join ',') 'applied'
+    Assert-Equal 'Sonnet 5.5|Haiku 5.5' (@($result.Config.models.preferred) -join '|') 'models, trimmed'
+    Assert-Equal 'medium' $result.Config.models.minimumEffort 'lowest effort'
+    Assert-Equal 'max' $result.Config.models.maximumEffort 'the highest effort stays the project''s'
+    Assert-Equal 'Opus 5.5,Fable' (@($result.Choice.project.preferred) -join ',') 'the project''s models are reported'
+    Assert-Equal 'high' $result.Choice.project.minimumEffort 'the project''s lowest effort is reported'
+}
+
+Test-Case 'Personal models: the reviewer stays the project''s' {
+    $result = Get-PersonalChoice @{ models = 'Haiku 5.5'; minimumEffort = 'low'; maximumEffort = 'low' }
+    Assert-Equal 'fable' $result.Config.models.reviewer.model 'reviewer model'
+    Assert-Equal 'xhigh' $result.Config.models.reviewer.effort 'reviewer effort'
+}
+
+Test-Case 'Personal models: a wrong effort and a range that does not fit are problems' {
+    $wrong = Get-PersonalChoice @{ minimumEffort = 'extreme' }
+    Assert-Contains @($wrong.Choice.problems) "your Git setting heavyflow.minimumEffort is 'extreme'" 'a wrong effort'
+    Assert-Equal 'high' $wrong.Config.models.minimumEffort 'a wrong value is not applied'
+    $range = Get-PersonalChoice @{ maximumEffort = 'medium' }
+    Assert-Contains @($range.Choice.problems) 'the lowest effort, high, is higher than the highest, medium' 'the range'
+}
+
 Test-Case 'Config script: reports a missing config and exits 1' {
     $folder = New-TestProject ''
     $result = Invoke-Script 'Get-WorkflowConfig.ps1' @('-Root', $folder)

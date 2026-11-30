@@ -128,6 +128,40 @@ try
         Assert-True ($result.Output -notmatch 'NativeCommandError') 'no PowerShell error noise'
     }
 
+    Test-Case 'Config: a developer''s Git settings choose their own models and effort' {
+        $shared = (Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1').Output | ConvertFrom-Json
+        Assert-True ($null -eq $shared.PSObject.Properties['personalModels']) 'nothing personal without settings'
+        Assert-Equal 'Opus 5.5,Fable' (@($shared.config.models.preferred) -join ',') 'the project''s models'
+        try
+        {
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.models', 'Sonnet 5.5, Haiku 5.5'))
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.minimumEffort', 'medium'))
+            $result = Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1'
+            Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+            $own = $result.Output | ConvertFrom-Json
+            Assert-Equal 'Sonnet 5.5|Haiku 5.5' (@($own.config.models.preferred) -join '|') 'their models'
+            Assert-Equal 'medium' $own.config.models.minimumEffort 'their lowest effort'
+            Assert-Equal 'max' $own.config.models.maximumEffort 'the highest effort stays the project''s'
+            Assert-Equal 'fable' $own.config.models.reviewer.model 'the reviewer stays the project''s'
+            Assert-Equal 'preferred,minimumEffort' (@($own.personalModels.applied) -join ',') 'what was replaced'
+            Assert-Equal 'Opus 5.5,Fable' (@($own.personalModels.project.preferred) -join ',') 'the project''s models are still named'
+
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.maximumEffort', 'huge'))
+            $wrong = Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1'
+            Assert-Equal 1 $wrong.ExitCode 'a wrong effort stops the script'
+            Assert-Contains @($wrong.Output) "heavyflow config: your Git setting heavyflow.maximumEffort is 'huge'" 'message'
+        }
+        finally
+        {
+            foreach ($name in @('models', 'minimumEffort', 'maximumEffort'))
+            {
+                [void](Invoke-Tool 'git' @('config', '--local', '--unset', "heavyflow.$name"))
+            }
+        }
+        $again = (Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1').Output | ConvertFrom-Json
+        Assert-True ($null -eq $again.PSObject.Properties['personalModels']) 'the project''s values again once unset'
+    }
+
     Test-Case 'Developer: someone with access and a branch prefix is ready' {
         $result = Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1'
         Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"

@@ -7,9 +7,10 @@ format here.
 ## Model and effort
 
 Starting points, to adjust to the task. The table in the project's
-orchestrator guide, if it has one, takes their place. Stay within
-`models.preferred` and between `models.minimumEffort` and
-`models.maximumEffort` of the config.
+orchestrator guide, if it has one, takes their place, unless the developer
+set their own models or effort: then the table below is applied to their
+values. Stay within `models.preferred` and between `models.minimumEffort`
+and `models.maximumEffort`, as `Get-WorkflowConfig.ps1` prints them.
 
 | Work | Model | Effort |
 | --- | --- | --- |

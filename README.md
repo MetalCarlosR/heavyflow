@@ -168,6 +168,11 @@ The plugin holds the method. Each project holds its own facts:
 - Optionally, `.github/workflows/RepoChecks.yml`, which runs the checks on
   every pull request through this repository's GitHub action.
 - Your branch prefix, as the Git setting `heavyflow.branchPrefix`.
+- Optionally, your own models and effort range for the sub-sessions you
+  start, as the Git settings `heavyflow.models`, `heavyflow.minimumEffort`,
+  and `heavyflow.maximumEffort`. They take the place of the project's for
+  you alone. The reviewer's model and effort are the project's for
+  everyone.
 
 ## Checks
 

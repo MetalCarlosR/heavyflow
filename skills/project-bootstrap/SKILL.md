@@ -182,7 +182,14 @@ Git settings in their clone.
    developer says the team has agreed, make the change on a branch with the
    team workflow's "Merge gate" section brought in line, and open a pull
    request for the others, as for any other change.
-5. Close with where to go next: the documents the config lists in
+5. Say that the models and the effort range in the config are the
+   project's, and that the developer may choose their own for the
+   sub-sessions they start, with the Git settings `heavyflow.models`
+   (names separated by commas), `heavyflow.minimumEffort`, and
+   `heavyflow.maximumEffort`. Set them only if the developer asks, with
+   `git config --local`. The reviewer's model and effort stay the
+   project's.
+6. Close with where to go next: the documents the config lists in
    `documents.readFirst`, which include the development setup guide with
    the project's own tools; `/heavyflow:task-start <ID> --check` to see
    whether an item is free; and `/heavyflow:orchestrate` to plan work.

@@ -78,6 +78,17 @@ if it is missing:
 git config --local heavyflow.branchPrefix <your-short-name>
 ```
 
+The models and the effort range the orchestrator recommends from are the
+project's, in `models` of `.claude/heavyflow.json`. To use others for the
+sub-sessions you start, set your own; the reviewer's model and effort stay
+the project's:
+
+```powershell
+git config --local heavyflow.models "<model>, <model>"
+git config --local heavyflow.minimumEffort <effort>
+git config --local heavyflow.maximumEffort <effort>
+```
+
 The project is already set up; you do not run the setup again. To see what
 is still missing on your side, such as access to the repository or to the
 GitHub Project, ask in Claude Code what is left for you to do, or run

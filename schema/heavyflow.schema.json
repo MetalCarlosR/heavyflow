@@ -206,7 +206,7 @@
     },
     "models": {
       "type": "object",
-      "description": "Chosen by the developer when the project is set up.",
+      "description": "Chosen by the developer when the project is set up, and shared by the project's developers. One developer replaces preferred, minimumEffort, and maximumEffort for themselves with the Git settings heavyflow.models, heavyflow.minimumEffort, and heavyflow.maximumEffort; the reviewer cannot be replaced.",
       "properties": {
         "preferred": {
           "type": "array",

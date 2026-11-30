@@ -96,8 +96,32 @@ template, and how to start a sub-session on a stronger model than this
 session's.
 
 Recommend only models in `models.preferred` and efforts from
-`models.minimumEffort` to `models.maximumEffort`. Do not claim that a model
-or effort changed unless the environment confirms it.
+`models.minimumEffort` to `models.maximumEffort`, as `Get-WorkflowConfig.ps1`
+prints them. Do not claim that a model or effort changed unless the
+environment confirms it.
+
+Those values are the project's unless the developer set their own. When the
+script's output has `personalModels`, the values it names in `applied` are
+this developer's, from their Git settings, and they take the place of the
+project's, also of the table in the orchestrator guide. Say so once, with
+the project's values from `personalModels.project`, so that the developer
+knows which is in use.
+
+A developer who wants other models or another effort range for the
+sub-sessions they start, without changing the project's, sets them for
+themselves. Give them the commands; these are their own settings, so they
+run them or say yes to each:
+
+```text
+git config --local heavyflow.models "<model>, <model>"
+git config --local heavyflow.minimumEffort <effort>
+git config --local heavyflow.maximumEffort <effort>
+```
+
+`--global` instead of `--local` makes a setting hold for every project on
+their machine, and `git config --local --unset heavyflow.models` returns to
+the project's. The reviewer's model and effort are the project's for
+everyone; changing them is a change to the config, agreed by the team.
 
 ## Reviewing a finished sub-session
 

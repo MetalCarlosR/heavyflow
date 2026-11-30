@@ -437,6 +437,7 @@ itself, because Windows PowerShell 5.1 has no schema validator.
 | `models.preferred` | The models the orchestrator recommends from. Chosen by the developer in phase 0. | The standard: `Opus 5.5`, `Fable` |
 | `models.minimumEffort`, `models.maximumEffort` | The effort range the orchestrator recommends within. Chosen by the developer in phase 0. | The standard: `high` to `max` |
 | `models.reviewer` | The reviewer's model and effort. Chosen by the developer in phase 0. | The standard: `Fable`, `xhigh` |
+| Git settings `heavyflow.models`, `heavyflow.minimumEffort`, `heavyflow.maximumEffort` | Not in the config: one developer's own preferred models, separated by commas, and effort range. `Get-WorkflowConfig.ps1` puts them in place of the project's and names them in `personalModels`. | Not set |
 | `orchestrator.decisionsThrough` | Where the developer answers questions and merge requests: `orchestrator` or `sub-session`. | `orchestrator` |
 | `protectedPaths` | The hook's rules, each a path pattern and a reason. | `[]` |
 | `setup.completedPhases` | The bootstrap phases already confirmed. | `[]` |
@@ -561,7 +562,7 @@ By the developer on 2026-11-27:
 | **Name** | `heavyflow`, for plugin and marketplace: a workflow for heavy projects. |
 | **Publication** | The repository will be public. |
 | **How the checks reach a project** | From the plugin's public repository; nothing is copied into a project. Alternatives: copying the checks into each project, or running them only locally. |
-| **Models and effort** | Standard defaults, and at the start of each project the developer chooses the models and the effort range. They are project values, not personal preferences. |
+| **Models and effort** | Standard defaults, and at the start of each project the developer chooses the models and the effort range. They are project values. A developer may replace the preferred models and the effort range for their own sub-sessions with the Git settings `heavyflow.models`, `heavyflow.minimumEffort`, and `heavyflow.maximumEffort`; the reviewer's model and effort cannot be replaced, because its report can approve a pull request. Git settings were chosen over a personal file in `.claude/`: like the branch prefix, they are never committed, need no ignore rule, and are the same in every worktree of a clone. |
 | **Routing through the orchestrator's chat** | On by default. The orchestrator and project tracking are the core of the plugin. |
 | **Platform** | Windows only for now. |
 | **Author and licence** | The developer is the author; others may build on the plugin with credit. MIT licence. |
