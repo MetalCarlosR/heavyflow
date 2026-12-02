@@ -82,6 +82,38 @@ test('the tasks the orchestrator posts are listed, on every surface', async ($, 
   }
 })
 
+test('each task is drawn in a box of its own, under a count', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    // drawn() rejects where the surface refuses the tree, so this also says
+    // that every surface takes the boxes' borders and spacing.
+    const drawn = (await ui.drawn()) as unknown as {
+      children: { type?: string; props?: Record<string, unknown> }[]
+    }
+    const boxes = drawn.children.filter(
+      one => one.type === 'Box' && one.props?.borderStyle === 'round',
+    )
+
+    expect(boxes.length).toBe(2)
+    expect(
+      (await ui.find({ type: 'Text', text: /ready to start/ }))?.text,
+    ).toBe('2 tasks ready to start')
+    await ui.unmount()
+  }
+
+  await $.tool.call({ ...POSTED, tasks: POSTED.tasks.slice(0, 1) })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect(
+    (await ui.find({ type: 'Text', text: /ready to start/ }))?.text,
+  ).toBe('1 task ready to start')
+  await ui.unmount()
+})
+
 test('Start sends the task with its model and effort to the session, once', async ($, on) => {
   const sent = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })

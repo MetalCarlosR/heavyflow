@@ -243,41 +243,60 @@ export const register: Register = on => {
       )
     }
 
+    // One box per task, so that each task's pickers and buttons plainly
+    // belong to it. Spacing is in step names: every surface sizes them its
+    // own way, and on the terminal the small ones cost no rows.
     return (
-      <Box flexDirection="column" gap={1}>
+      <Box flexDirection="column" gap="md">
+        <Text dimColor>
+          {tasks.length === 1
+            ? '1 task ready to start'
+            : `${tasks.length} tasks ready to start`}
+        </Text>
         {tasks.map(task => (
-          <Box flexDirection="column">
-            <Text bold>
-              {task.id}
-              {task.title ? `  ${task.title}` : ''}
-            </Text>
-            {task.reason !== '' && <Text dimColor>{task.reason}</Text>}
+          <Box
+            flexDirection="column"
+            gap="md"
+            borderStyle="round"
+            borderDimColor
+            paddingX="md"
+            paddingY="sm"
+          >
+            <Box flexDirection="column" gap="xs">
+              <Text bold>
+                {task.id}
+                {task.title ? `  ${task.title}` : ''}
+              </Text>
+              {task.reason !== '' && <Text dimColor>{task.reason}</Text>}
+            </Box>
             {task.isRequested ? (
-              <Text dimColor>
+              <Text color="success">
                 Start requested: {task.model || 'recommended model'},{' '}
                 {task.effort || 'recommended effort'}
               </Text>
             ) : (
-              <Box flexDirection="column">
-                {optionsOf(models, task.model).length > 0 && (
-                  <Select
-                    key={`model-${task.id}`}
-                    label="Model"
-                    options={optionsOf(models, task.model)}
-                    value={task.model || undefined}
-                    onSelect={change(task.id, 'model')}
-                  />
-                )}
-                {optionsOf(efforts, task.effort).length > 0 && (
-                  <Select
-                    key={`effort-${task.id}`}
-                    label="Effort"
-                    options={optionsOf(efforts, task.effort)}
-                    value={task.effort || undefined}
-                    onSelect={change(task.id, 'effort')}
-                  />
-                )}
-                <Box gap={1}>
+              <Box flexDirection="column" gap="sm">
+                <Box flexDirection="row" flexWrap="wrap" columnGap="lg" rowGap="sm">
+                  {optionsOf(models, task.model).length > 0 && (
+                    <Select
+                      key={`model-${task.id}`}
+                      label="Model"
+                      options={optionsOf(models, task.model)}
+                      value={task.model || undefined}
+                      onSelect={change(task.id, 'model')}
+                    />
+                  )}
+                  {optionsOf(efforts, task.effort).length > 0 && (
+                    <Select
+                      key={`effort-${task.id}`}
+                      label="Effort"
+                      options={optionsOf(efforts, task.effort)}
+                      value={task.effort || undefined}
+                      onSelect={change(task.id, 'effort')}
+                    />
+                  )}
+                </Box>
+                <Box flexDirection="row" gap="sm">
                   <Button
                     key={`start-${task.id}`}
                     label="Start"
