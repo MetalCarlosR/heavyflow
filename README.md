@@ -210,7 +210,7 @@ what, in a folder its config names. In a project's pull request workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: MetalCarlosR/heavyflow@v0.1.4
+- uses: MetalCarlosR/heavyflow@v0.1.5
 ```
 
 ## Preferences

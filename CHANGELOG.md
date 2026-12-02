@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.5 - 2026-12-02
 
 - Prototype: a "next tasks" pane beside the chat. The orchestrator posts
   its proposals to it, each with the recommended model and effort, and
