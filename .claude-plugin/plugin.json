@@ -1,7 +1,7 @@
 {
   "name": "heavyflow",
   "displayName": "heavyflow",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "A workflow for heavy projects: documented decisions, a roadmap tracked as GitHub issues, and an orchestrator that hands tracker items to sub-sessions.",
   "author": {
     "name": "Carlos Romero"
