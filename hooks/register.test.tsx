@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 const PANE = {
   plugin: 'heavyflow',
@@ -28,7 +29,7 @@ const BAND = {
   },
 } as const
 
-const TOOL = 'mcp__heavyflow__next_tasks'
+const TOOL = 'mcp__heavyflow__next_tasks' as const
 const CARDS_COMMAND = '/heavyflow:next-tasks'
 
 const POSTED = {
@@ -46,7 +47,7 @@ const POSTED = {
 }
 
 // The hooks here stand for the engine, beneath the plugin.
-type On = Parameters<Parameters<typeof test>[1]>[1]
+type On = Parameters<TestBody>[1]
 
 const engine = (on: On) => {
   // What the plugin did to the session: the texts it wrote into the message
