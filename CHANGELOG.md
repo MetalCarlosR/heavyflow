@@ -8,6 +8,9 @@ workflow.
 
 - The next tasks pane draws each task in a box of its own, with the model
   and effort pickers side by side, and says how many tasks are ready.
+- While tasks wait to be started, a row above the message box has a
+  **Next tasks** button that opens the pane, so a closed pane needs no
+  command.
 
 ## 0.1.5 - 2026-12-02
 

@@ -191,6 +191,37 @@ export const register: Register = on => {
     }
   })
 
+  // A row above the message box while tasks wait to be started, so that the
+  // pane is one press away after it was closed. With nothing to start there
+  // is no row.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const { tasks } = await read($, board)
+    const waiting = tasks.filter(one => !one.isRequested).length
+
+    if (e.props.hasSurvey || waiting === 0) {
+      return next(e)
+    }
+
+    const { Box, Button, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="row" gap="sm" alignItems="center">
+        <Text dimColor>
+          {waiting === 1
+            ? '1 task ready to start'
+            : `${waiting} tasks ready to start`}
+        </Text>
+        <Button
+          key="open-next-tasks"
+          label="Next tasks"
+          onPress={async () => {
+            await $.ui.open({ id: PANE, title: TITLE })
+          }}
+        />
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Select, Text } = $.ui.resolve(e)
     const { tasks, models, efforts } = await read($, board)

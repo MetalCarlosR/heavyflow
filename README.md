@@ -153,6 +153,9 @@ where they stay in sight:
 
 - The pane opens when the orchestrator proposes tasks, and with
   `/next-tasks`.
+- While tasks wait to be started, a row above the message box says how
+  many, with a **Next tasks** button that opens the pane again after it
+  was closed.
 - Each task shows the model and effort the orchestrator recommends, with
   pickers to change them, a **Start** button, and **Remove**.
 - Start sends a prompt to the orchestrator session, which then starts the

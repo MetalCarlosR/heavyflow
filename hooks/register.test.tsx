@@ -14,6 +14,20 @@ const PANE = {
   },
 } as const
 
+const BAND = {
+  plugin: 'heavyflow',
+  component: 'AbovePrompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 10,
+    bodyColumns: 80,
+    scroll: { offset: 0, bodyRows: 9 },
+    view: {},
+  },
+} as const
+
 const TOOL = 'mcp__heavyflow__next_tasks'
 
 const POSTED = {
@@ -36,9 +50,17 @@ const POSTED = {
 type On = Parameters<Parameters<typeof test>[1]>[1]
 
 const engine = (on: On) => {
-  const sent: { text: string; asUser?: true }[] = []
+  const sent: { text: string; asUser?: true }[] & { opened: string[] } =
+    Object.assign([], { opened: [] as string[] })
   on('command.register', () => ({ value: { command: 'next-tasks' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.register', () => ({ value: { tool: TOOL } }))
+  // What the engine draws in the band where the plugin draws no row: nothing.
+  on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine', ref: 0 }))
+  on('ui.open', (_, e) => {
+    sent.opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => {
     sent.push({ text: e.text, asUser: e.origin?.kind === 'plugin' ? e.origin.asUser : undefined })
@@ -112,6 +134,50 @@ test('each task is drawn in a box of its own, under a count', async ($, on) => {
     (await ui.find({ type: 'Text', text: /ready to start/ }))?.text,
   ).toBe('1 task ready to start')
   await ui.unmount()
+})
+
+test('a row above the message box opens the pane while tasks wait', async ($, on) => {
+  const sent = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // Nothing proposed: no row.
+  const empty = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await empty.find({ key: 'open-next-tasks' })).toBeUndefined()
+  await empty.unmount()
+
+  await $.tool.call(POSTED)
+
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const band = await $.ui.mount({ ...BAND, surface })
+
+    expect(
+      (await band.find({ type: 'Text', text: /ready to start/ }))?.text,
+    ).toBe('2 tasks ready to start')
+    const opens = sent.opened.length
+    await band.press({ key: 'open-next-tasks' })
+    expect(sent.opened.length).toBe(opens + 1)
+    expect(sent.opened.at(-1)).toBe('heavyflow-next-tasks')
+    expect(sent.length).toBe(0)
+    await band.unmount()
+  }
+
+  // A survey has the band: the row gives way.
+  const survey = await $.ui.mount({
+    ...BAND,
+    props: { ...BAND.props, hasSurvey: true },
+    surface: 'desktop',
+  })
+  expect(await survey.find({ key: 'open-next-tasks' })).toBeUndefined()
+  await survey.unmount()
+
+  // Every task was started: nothing waits, so no row.
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'start-A1' })
+  await pane.press({ key: 'start-C2' })
+  await pane.unmount()
+  const done = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await done.find({ key: 'open-next-tasks' })).toBeUndefined()
+  await done.unmount()
 })
 
 test('Start sends the task with its model and effort to the session, once', async ($, on) => {
