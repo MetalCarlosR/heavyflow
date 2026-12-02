@@ -135,6 +135,40 @@ if ($problems.Count -gt 0)
     $failedSuites += 'Repository files'
 }
 
+# The hooks module's own tests run in Claude Code's test kit, so they need
+# the claude command; without it they are skipped, and said to be.
+Write-Output '== Next tasks pane (Claude Code plugin tests)'
+$claude = Get-Command -Name 'claude' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($null -eq $claude)
+{
+    Write-Output '   skipped: the claude command is not on PATH'
+}
+else
+{
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $paneOutput = @(& $claude.Path plugin test $repositoryRoot 2>&1 | ForEach-Object { [string]$_ })
+    $paneExitCode = $LASTEXITCODE
+    $ErrorActionPreference = $previousPreference
+    $paneTotals = @($paneOutput | Where-Object { $_ -match '^\s*\d+ (pass|fail)\s*$' } | ForEach-Object { $_.Trim() })
+    if ($paneExitCode -ne 0)
+    {
+        foreach ($line in $paneOutput)
+        {
+            Write-Output "   $line"
+        }
+        $failedSuites += 'Next tasks pane'
+    }
+    elseif ($paneTotals.Count -eq 0)
+    {
+        Write-Output '   skipped: this Claude Code has no plugin test command'
+    }
+    else
+    {
+        Write-Output "   $($paneTotals -join ', ')"
+    }
+}
+
 if ($failedSuites.Count -gt 0)
 {
     Write-Output "FAILED: $($failedSuites -join ', ')"

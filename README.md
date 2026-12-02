@@ -145,6 +145,26 @@ documentation and tracking, conventions, and correctness. It carries no
 project rules of its own; it reads the documents your project's config
 lists.
 
+### The next tasks pane (prototype)
+
+A card the orchestrator proposes scrolls away as the conversation goes on.
+The plugin therefore also lists the proposals in a pane beside the chat,
+where they stay in sight:
+
+- The pane opens when the orchestrator proposes tasks, and with
+  `/next-tasks`.
+- Each task shows the model and effort the orchestrator recommends, with
+  pickers to change them, a **Start** button, and **Remove**.
+- Start sends a prompt to the orchestrator session, which then starts the
+  sub-session as it would from the chat. The pane starts nothing itself.
+
+This part is a prototype. It uses Claude Code's function hooks, an early
+access interface that may change between Claude Code releases; it was
+written against version 2.1.334. Where the hooks do not load, or a surface
+shows no panes, nothing else changes: the proposals are in the chat as
+before. Its code is `hooks/register.tsx`, and its tests run with
+`claude plugin test .`.
+
 What is always asked, whatever else is automated: the merge of each pull
 request, and every force push, `git reset --hard`, `git clean`, and branch
 deletion.

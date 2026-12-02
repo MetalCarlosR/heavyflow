@@ -9,5 +9,6 @@
   "homepage": "https://github.com/MetalCarlosR/heavyflow",
   "repository": "https://github.com/MetalCarlosR/heavyflow",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "keywords": ["workflow", "orchestrator", "github-projects", "code-review", "planning"]
 }

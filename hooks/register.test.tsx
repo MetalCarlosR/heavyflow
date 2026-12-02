@@ -1,0 +1,180 @@
+import { expect, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'heavyflow',
+  component: 'Pane',
+  requestId: 'heavyflow-next-tasks',
+  props: {
+    title: 'Next tasks',
+    isFocused: false,
+    bodyColumns: 40,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+const TOOL = 'mcp__heavyflow__next_tasks'
+
+const POSTED = {
+  tool: TOOL,
+  tasks: [
+    {
+      id: 'A1',
+      title: 'Add the farewell function',
+      model: 'Sonnet 5.5',
+      effort: 'medium',
+      reason: 'Copies an existing function.',
+    },
+    { id: 'C2', title: 'Write the setup guide', model: 'Haiku 5.5', effort: 'low' },
+  ],
+  models: ['Sonnet 5.5', 'Haiku 5.5'],
+  efforts: ['medium', 'high', 'xhigh', 'max'],
+}
+
+// The hooks here stand for the engine, beneath the plugin.
+type On = Parameters<Parameters<typeof test>[1]>[1]
+
+const engine = (on: On) => {
+  const sent: { text: string; asUser?: true }[] = []
+  on('command.register', () => ({ value: { command: 'next-tasks' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_, e) => {
+    sent.push({ text: e.text, asUser: e.origin?.kind === 'plugin' ? e.origin.asUser : undefined })
+
+    return { text: e.text }
+  })
+
+  return sent
+}
+
+test('an empty pane says where its tasks come from', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect((await ui.find({ type: 'Text', text: /No tasks/ }))?.text).toBe(
+      'No tasks proposed yet.',
+    )
+    await ui.unmount()
+  }
+})
+
+test('the tasks the orchestrator posts are listed, on every surface', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const answer = await $.tool.call(POSTED)
+
+  expect(String(answer.result)).toMatch(/lists 2 task\(s\)/)
+
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await ui.find({ type: 'Text', text: /A1 +Add the farewell function/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Copies an existing function/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /C2 +Write the setup guide/ })).toBeDefined()
+    expect(await ui.find({ key: 'start-A1' })).toBeDefined()
+    expect(await ui.find({ key: 'start-C2' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('Start sends the task with its model and effort to the session, once', async ($, on) => {
+  const sent = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'start-A1' })
+
+  expect(sent.length).toBe(1)
+  expect(sent[0]?.text).toMatch(/"A1: Add the farewell function"/)
+  expect(sent[0]?.text).toMatch(/model Sonnet 5\.5 and effort medium/)
+  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
+  expect(
+    (await ui.find({ type: 'Text', text: /Start requested/ }))?.text,
+  ).toBe('Start requested: Sonnet 5.5, medium')
+  // The other task is still there to start.
+  expect(await ui.find({ key: 'start-C2' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a model and effort the developer picks replace the recommendation', async ($, on) => {
+  const sent = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    await $.tool.call(POSTED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.select({ key: 'model-C2', value: 'Sonnet 5.5' })
+    await ui.select({ key: 'effort-C2', value: 'high' })
+    await ui.press({ key: 'start-C2' })
+
+    expect(sent.at(-1)?.text).toMatch(/"C2: Write the setup guide"/)
+    expect(sent.at(-1)?.text).toMatch(/model Sonnet 5\.5 and effort high/)
+    await ui.unmount()
+  }
+})
+
+test('Remove takes a task off the list and sends nothing', async ($, on) => {
+  const sent = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'remove-A1' })
+
+  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
+  expect(await ui.find({ key: 'start-C2' })).toBeDefined()
+  expect(sent.length).toBe(0)
+  await ui.unmount()
+})
+
+test('a new post replaces the list, and what the model sends is not trusted', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+  await $.tool.call({
+    tool: TOOL,
+    tasks: [
+      { id: 'B7', title: 'Review the parser' },
+      { id: 'B7', title: 'The same ID again' },
+      { title: 'No ID' },
+      'not a task',
+    ],
+    efforts: ['enormous', 'high'],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /B7 +Review the parser/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /The same ID again/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /No ID/ })).toBeUndefined()
+  // No model was named, so there is no model picker; the effort picker
+  // offers only efforts that exist.
+  expect(await ui.find({ key: 'model-B7' })).toBeUndefined()
+  expect(await ui.find({ key: 'effort-B7' })).toBeDefined()
+  await ui.unmount()
+
+  const cleared = await $.tool.call({ tool: TOOL, tasks: [] })
+  expect(String(cleared.result)).toMatch(/now empty/)
+})
+
+test('a board an earlier version stored is declined', async ($, on) => {
+  engine(on)
+  on('state.get', () => ({
+    value: { value: { tasks: [{ name: 'old shape' }] }, version: 1 },
+  }))
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect((await ui.find({ type: 'Text', text: /No tasks/ }))?.text).toBe(
+    'No tasks proposed yet.',
+  )
+  await ui.unmount()
+})

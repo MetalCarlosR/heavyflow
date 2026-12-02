@@ -4,6 +4,14 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
+## Unreleased
+
+- Prototype: a "next tasks" pane beside the chat. The orchestrator posts
+  its proposals to it, each with the recommended model and effort, and
+  Start there sends the choice to the orchestrator session. Opens with
+  `/next-tasks`. Built on Claude Code's function hooks, an early access
+  interface; without it, proposals stay in the chat as before.
+
 ## 0.1.4 - 2026-11-30
 
 - Each developer can choose their own models and effort range for the

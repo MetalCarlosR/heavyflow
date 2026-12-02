@@ -45,6 +45,28 @@ choice, with the recommended option first and its reason. Where the
 environment cannot start sessions at all, give the developer the brief as
 text to paste into a new session in a new worktree.
 
+## The next tasks pane
+
+A card scrolls away as the conversation goes on. Where this session has a
+tool whose name ends in `next_tasks`, from the heavyflow plugin, also post
+the proposals there: it lists them in a pane beside the chat, where they
+stay in sight.
+
+- Call it whenever you propose tasks to start, with every task that can be
+  started now: its tracker ID, its title, the model and effort you
+  recommend, and the one-line reason. Pass the models and the efforts the
+  developer may pick from, as `Get-WorkflowConfig.ps1` prints them.
+- Call it again whenever that list changes: a task was started or
+  finished, or another became ready. Each call replaces the whole list; an
+  empty list clears the pane.
+- The pane starts nothing. When the developer presses Start there, a
+  prompt arrives that names the task with the model and effort they
+  picked. Treat it as their choice of that card: write the brief and start
+  the sub-session as you would from the chat, then post the list again.
+
+Where the session has no such tool, or the tool answers that no pane is
+shown, nothing changes: the proposals are in the chat.
+
 ## Starting on a stronger model or a higher effort
 
 A session cannot change its own model or effort, and in the environments
