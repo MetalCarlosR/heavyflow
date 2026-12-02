@@ -89,10 +89,11 @@ heavyflow/                          the repository; the local folder may keep it
 │   ├── task-finish/SKILL.md
 │   ├── task-merge/SKILL.md
 │   ├── tracker-sync/SKILL.md
-│   └── plan-dates/SKILL.md
+│   ├── plan-dates/SKILL.md
+│   └── next-tasks/SKILL.md
 ├── agents/
 │   └── reviewer.md                 heavyflow:reviewer
-├── hooks/                          function hooks: the next tasks pane (prototype)
+├── hooks/                          function hooks: the next tasks row and pane (prototype)
 │   ├── hooks.json
 │   ├── register.tsx
 │   └── register.test.tsx
@@ -147,6 +148,7 @@ that Claude Code defines (`skills`, `agents`) keep their own spelling.
 | `task-merge` | `/heavyflow:task-merge [number]` | Checks the merge gate, asks the one merge question, squash merges, and cleans up. | A ready pull request is to be merged. |
 | `tracker-sync` | `/heavyflow:tracker-sync` | Creates the issues and Project items for tracker rows that have none, after a dry run, and writes their links into the tracker. | Rows were added to a tracker after the first conversion. |
 | `plan-dates` | `/heavyflow:plan-dates [IDs or milestone]` | Proposes start and target dates for items, discusses them with the developer, and sets them on the Project after a dry run and their yes. | Items need dates, a date must move, or items are overdue. |
+| `next-tasks` | `/heavyflow:next-tasks` | Posts the cards of the tasks that can be started again, at the current point of the chat, after checking which still can. Starts nothing. | The cards scrolled out of sight; the developer asks to see the proposals again. |
 
 Every skill first reads the project's config with `Get-WorkflowConfig.ps1`
 and stops with a clear message when the file or a value it needs is missing.
@@ -567,7 +569,7 @@ By the developer on 2026-11-27:
 | **Name** | `heavyflow`, for plugin and marketplace: a workflow for heavy projects. |
 | **Publication** | The repository will be public. |
 | **How the checks reach a project** | From the plugin's public repository; nothing is copied into a project. Alternatives: copying the checks into each project, or running them only locally. |
-| **Next tasks pane** | A prototype. Session cards scroll away while several tasks run, so the orchestrator also posts its proposals through a tool the plugin registers, `next_tasks`, and a pane beside the chat lists them with pickers for model and effort and a Start button. While tasks wait, a row above the message box holds a button that opens the pane again, so that a closed pane needs no command; with nothing to start there is no row. Start writes the request into the message box and the developer sends it; the pane starts nothing itself, so every rule of the orchestrate skill still applies. It does not submit the prompt itself: the desktop app starts sessions only on the developer's own words, and refused the start when the plugin submitted the prompt. The orchestrator posts the list, instead of the pane reading the tracker, so that the pane shows the same proposals as the chat, with the recommendation and its reason, and runs no process and no GitHub call. It is built on Claude Code's function hooks, an early access interface: where the module does not load, the skills and scripts still do. Not verified: how the desktop app draws the pane. |
+| **Next tasks** | Session cards scroll away while several tasks run. A card is the only thing that starts a session on the developer's word with the model and effort they set, so the plugin brings the cards back instead of replacing them: `/heavyflow:next-tasks` has the orchestrator check which proposed tasks can still be started and post their cards again at the current point of the chat. It is a skill, so it needs nothing but the orchestrator, and it costs a turn of the orchestrator. Beside it, a prototype on Claude Code's function hooks keeps the list in sight: the orchestrator posts its proposals through a tool the plugin registers, `next_tasks`, a row above the message box counts the tasks that wait, and a pane lists them with the recommendation and its reason. Both only inform. An earlier version of the pane had pickers and a Start button that submitted a prompt; the desktop app starts sessions only on the developer's own words and refused that start, so the pane lost its buttons and the row's Show cards button only writes the command into the message box for the developer to send. The orchestrator posts the list, instead of the pane reading the tracker, so that it shows the same proposals as the chat and runs no process and no GitHub call. Function hooks are an early access interface: where the module does not load, the skills and scripts still do. Not verified: that the desktop app lets an orchestrator post a card for a task a second time, and how many cards it allows in one turn. |
 | **Models and effort** | Standard defaults, and at the start of each project the developer chooses the models and the effort range. They are project values. A developer may replace the preferred models and the effort range for their own sub-sessions with the Git settings `heavyflow.models`, `heavyflow.minimumEffort`, and `heavyflow.maximumEffort`; the reviewer's model and effort cannot be replaced, because its report can approve a pull request. Git settings were chosen over a personal file in `.claude/`: like the branch prefix, they are never committed, need no ignore rule, and are the same in every worktree of a clone. |
 | **Routing through the orchestrator's chat** | On by default. The orchestrator and project tracking are the core of the plugin. |
 | **Platform** | Windows only for now. |

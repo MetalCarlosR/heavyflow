@@ -29,6 +29,7 @@ const BAND = {
 } as const
 
 const TOOL = 'mcp__heavyflow__next_tasks'
+const CARDS_COMMAND = '/heavyflow:next-tasks'
 
 const POSTED = {
   tool: TOOL,
@@ -42,57 +43,58 @@ const POSTED = {
     },
     { id: 'C2', title: 'Write the setup guide', model: 'Haiku 5.5', effort: 'low' },
   ],
-  models: ['Sonnet 5.5', 'Haiku 5.5'],
-  efforts: ['medium', 'high', 'xhigh', 'max'],
 }
 
 // The hooks here stand for the engine, beneath the plugin.
 type On = Parameters<Parameters<typeof test>[1]>[1]
 
 const engine = (on: On) => {
-  // What reached the message box, with what the plugin submitted itself
-  // (nothing, ever), the panes it opened and the toasts it raised.
-  const sent: { text: string; mode: string }[] & {
-    submitted: string[]
-    opened: string[]
-    toasts: string[]
-    isBoxOpen: boolean
-  } = Object.assign([], {
+  // What the plugin did to the session: the texts it wrote into the message
+  // box, the prompts it submitted itself (none, ever), the panes it opened
+  // and the toasts it raised. `draft` is what the developer has typed, and
+  // `isBoxOpen` whether the box can take a text.
+  const seen = {
+    filled: [] as { text: string; mode: string }[],
     submitted: [] as string[],
     opened: [] as string[],
     toasts: [] as string[],
+    draft: '',
     isBoxOpen: true,
-  })
-  on('command.register', () => ({ value: { command: 'next-tasks' } }))
+  }
+
+  on('command.register', () => ({ value: { command: 'task-list' } }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
   // What the engine draws in the band where the plugin draws no row: nothing.
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine', ref: 0 }))
   on('ui.open', (_, e) => {
-    sent.opened.push(e.id)
+    seen.opened.push(e.id)
 
     return { value: { isPlaced: true } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => {
-    sent.submitted.push(e.text)
+    seen.submitted.push(e.text)
 
     return { text: e.text }
   })
+  on('prompt.read', () => ({
+    value: { text: seen.draft, cursor: seen.draft.length },
+  }))
   on('prompt.fill', (_, e) => {
-    if (!sent.isBoxOpen) {
+    if (!seen.isBoxOpen) {
       return { isFilled: false, refusal: 'dialog' }
     }
-    sent.push({ text: e.text, mode: e.mode })
+    seen.filled.push({ text: e.text, mode: e.mode })
 
     return { isFilled: true, text: e.text, cursor: e.text.length }
   })
   on('ui.toast', (_, e) => {
-    sent.toasts.push(String(e.text))
+    seen.toasts.push(String(e.text))
 
     return { value: undefined }
   })
 
-  return sent
+  return seen
 }
 
 test('an empty pane says where its tasks come from', async ($, on) => {
@@ -109,26 +111,18 @@ test('an empty pane says where its tasks come from', async ($, on) => {
   }
 })
 
-test('the tasks the orchestrator posts are listed, on every surface', async ($, on) => {
-  engine(on)
+test('posting tasks keeps them and opens nothing', async ($, on) => {
+  const seen = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const answer = await $.tool.call(POSTED)
 
-  expect(String(answer.result)).toMatch(/lists 2 task\(s\)/)
-
-  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
-
-    expect(await ui.find({ type: 'Text', text: /A1 +Add the farewell function/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /Copies an existing function/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /C2 +Write the setup guide/ })).toBeDefined()
-    expect(await ui.find({ key: 'start-A1' })).toBeDefined()
-    expect(await ui.find({ key: 'start-C2' })).toBeDefined()
-    await ui.unmount()
-  }
+  expect(String(answer.result)).toMatch(/holds 2 task\(s\)/)
+  expect(String(answer.result)).toMatch(/from its card in the chat/)
+  // The pane is for when the developer asks: a post does not open it.
+  expect(seen.opened.length).toBe(0)
 })
 
-test('each task is drawn in a box of its own, under a count', async ($, on) => {
+test('the pane lists the tasks in boxes, with no buttons, on every surface', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call(POSTED)
@@ -148,6 +142,20 @@ test('each task is drawn in a box of its own, under a count', async ($, on) => {
     expect(
       (await ui.find({ type: 'Text', text: /ready to start/ }))?.text,
     ).toBe('2 tasks ready to start')
+    expect(await ui.find({ type: 'Text', text: /A1 +Add the farewell function/ })).toBeDefined()
+    expect(
+      (await ui.find({ type: 'Text', text: /Sonnet 5\.5/ }))?.text,
+    ).toBe('Recommended: Sonnet 5.5, effort medium')
+    expect(await ui.find({ type: 'Text', text: /Copies an existing function/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /C2 +Write the setup guide/ })).toBeDefined()
+    expect(
+      (await ui.find({ type: 'Text', text: /posts the cards again/ }))?.text,
+    ).toBe(
+      `Start a task from its card in the chat. ${CARDS_COMMAND} posts the cards again.`,
+    )
+    // It informs only: nothing in it can be pressed or picked.
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    expect(await ui.find({ type: 'Select' })).toBeUndefined()
     await ui.unmount()
   }
 
@@ -160,13 +168,13 @@ test('each task is drawn in a box of its own, under a count', async ($, on) => {
   await ui.unmount()
 })
 
-test('a row above the message box opens the pane while tasks wait', async ($, on) => {
-  const sent = engine(on)
+test('a row above the message box counts the tasks while any wait', async ($, on) => {
+  const seen = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   // Nothing proposed: no row.
   const empty = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await empty.find({ key: 'open-next-tasks' })).toBeUndefined()
+  expect(await empty.find({ type: 'Button' })).toBeUndefined()
   await empty.unmount()
 
   await $.tool.call(POSTED)
@@ -177,11 +185,11 @@ test('a row above the message box opens the pane while tasks wait', async ($, on
     expect(
       (await band.find({ type: 'Text', text: /ready to start/ }))?.text,
     ).toBe('2 tasks ready to start')
-    const opens = sent.opened.length
-    await band.press({ key: 'open-next-tasks' })
-    expect(sent.opened.length).toBe(opens + 1)
-    expect(sent.opened.at(-1)).toBe('heavyflow-next-tasks')
-    expect(sent.length).toBe(0)
+    // List opens the pane.
+    const opens = seen.opened.length
+    await band.press({ key: 'open-task-list' })
+    expect(seen.opened.length).toBe(opens + 1)
+    expect(seen.opened.at(-1)).toBe('heavyflow-next-tasks')
     await band.unmount()
   }
 
@@ -191,96 +199,62 @@ test('a row above the message box opens the pane while tasks wait', async ($, on
     props: { ...BAND.props, hasSurvey: true },
     surface: 'desktop',
   })
-  expect(await survey.find({ key: 'open-next-tasks' })).toBeUndefined()
+  expect(await survey.find({ type: 'Button' })).toBeUndefined()
   await survey.unmount()
 
-  // Every task was started: nothing waits, so no row.
-  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await pane.press({ key: 'start-A1' })
-  await pane.press({ key: 'start-C2' })
-  await pane.unmount()
+  // The orchestrator cleared the list: no row.
+  const cleared = await $.tool.call({ tool: TOOL, tasks: [] })
+  expect(String(cleared.result)).toMatch(/now empty/)
   const done = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await done.find({ key: 'open-next-tasks' })).toBeUndefined()
+  expect(await done.find({ type: 'Button' })).toBeUndefined()
   await done.unmount()
 })
 
-test('Start writes the task with its model and effort into the message box, once', async ($, on) => {
-  const sent = engine(on)
+test('Show cards writes the command into an empty message box and submits nothing', async ($, on) => {
+  const seen = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call(POSTED)
 
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'start-A1' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'show-cards' })
 
-  expect(sent.length).toBe(1)
-  expect(sent[0]?.text).toBe(
-    'Start the task "A1: Add the farewell function" now, as you proposed it, with model Sonnet 5.5 and effort medium.',
-  )
-  // Appended, so that a draft in the box is kept; and the plugin submits
-  // nothing itself: the developer sends it.
-  expect(sent[0]?.mode).toBe('append')
-  expect(sent.submitted.length).toBe(0)
-  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
-  expect(
-    (await ui.find({ type: 'Text', text: /In the message box/ }))?.text,
-  ).toBe('In the message box: Sonnet 5.5, medium. Send it to start.')
-  // The other task is still there to start.
-  expect(await ui.find({ key: 'start-C2' })).toBeDefined()
-
-  // The developer cleared the box without sending: Start comes back.
-  await ui.press({ key: 'again-A1' })
-  expect(await ui.find({ key: 'start-A1' })).toBeDefined()
-  expect(sent.length).toBe(1)
-  await ui.unmount()
+  expect(seen.filled).toEqual([{ text: CARDS_COMMAND, mode: 'replace' }])
+  // The developer sends it: the cards are posted on their own word.
+  expect(seen.submitted.length).toBe(0)
+  expect(seen.toasts.length).toBe(0)
+  await band.unmount()
 })
 
-test('a message box that cannot take the request leaves the task to start', async ($, on) => {
-  const sent = engine(on)
-  sent.isBoxOpen = false
+test('Show cards leaves a draft alone and says what to do', async ($, on) => {
+  const seen = engine(on)
+  seen.draft = 'half a sentence'
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call(POSTED)
 
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'start-A1' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'show-cards' })
 
-  expect(sent.length).toBe(0)
-  expect(sent.submitted.length).toBe(0)
-  expect(sent.toasts.length).toBe(1)
-  expect(sent.toasts[0]).toMatch(/could not take the request/)
-  expect(await ui.find({ key: 'start-A1' })).toBeDefined()
-  await ui.unmount()
+  expect(seen.filled.length).toBe(0)
+  expect(seen.submitted.length).toBe(0)
+  expect(seen.toasts.length).toBe(1)
+  expect(seen.toasts[0]).toMatch(/Send or clear your draft first/)
+  await band.unmount()
 })
 
-test('a model and effort the developer picks replace the recommendation', async ($, on) => {
-  const sent = engine(on)
+test('Show cards says so when the message box cannot take the command', async ($, on) => {
+  const seen = engine(on)
+  seen.isBoxOpen = false
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call(POSTED)
 
-  for (const surface of ['terminal', 'desktop'] as const) {
-    await $.tool.call(POSTED)
-    const ui = await $.ui.mount({ ...PANE, surface })
-    await ui.select({ key: 'model-C2', value: 'Sonnet 5.5' })
-    await ui.select({ key: 'effort-C2', value: 'high' })
-    await ui.press({ key: 'start-C2' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'show-cards' })
 
-    expect(sent.at(-1)?.text).toMatch(/"C2: Write the setup guide"/)
-    expect(sent.at(-1)?.text).toMatch(/model Sonnet 5\.5 and effort high/)
-    await ui.unmount()
-  }
-})
-
-test('Remove takes a task off the list and sends nothing', async ($, on) => {
-  const sent = engine(on)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call(POSTED)
-
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'remove-A1' })
-
-  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
-  expect(await ui.find({ key: 'start-C2' })).toBeDefined()
-  expect(sent.length).toBe(0)
-  await ui.unmount()
+  expect(seen.filled.length).toBe(0)
+  expect(seen.submitted.length).toBe(0)
+  expect(seen.toasts.length).toBe(1)
+  expect(seen.toasts[0]).toMatch(/could not take it/)
+  await band.unmount()
 })
 
 test('a new post replaces the list, and what the model sends is not trusted', async ($, on) => {
@@ -290,28 +264,26 @@ test('a new post replaces the list, and what the model sends is not trusted', as
   await $.tool.call({
     tool: TOOL,
     tasks: [
-      { id: 'B7', title: 'Review the parser' },
+      { id: 'B7', title: 'Review the parser', effort: 'enormous' },
       { id: 'B7', title: 'The same ID again' },
       { title: 'No ID' },
       'not a task',
     ],
-    efforts: ['enormous', 'high'],
   })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-  expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /A1 +Add/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /B7 +Review the parser/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /The same ID again/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /No ID/ })).toBeUndefined()
-  // No model was named, so there is no model picker; the effort picker
-  // offers only efforts that exist.
-  expect(await ui.find({ key: 'model-B7' })).toBeUndefined()
-  expect(await ui.find({ key: 'effort-B7' })).toBeDefined()
+  // No model was named and the effort is none that exists, so no
+  // recommendation is shown.
+  expect(await ui.find({ type: 'Text', text: /Recommended/ })).toBeUndefined()
+  expect(
+    (await ui.find({ type: 'Text', text: /ready to start/ }))?.text,
+  ).toBe('1 task ready to start')
   await ui.unmount()
-
-  const cleared = await $.tool.call({ tool: TOOL, tasks: [] })
-  expect(String(cleared.result)).toMatch(/now empty/)
 })
 
 test('a board an earlier version stored is declined', async ($, on) => {

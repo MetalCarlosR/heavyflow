@@ -134,6 +134,7 @@ branch protection rule if you want GitHub itself to enforce the gate.
 | Command | Use it to |
 | --- | --- |
 | `/heavyflow:orchestrate` | Make a session the project's orchestrator: see what is in progress, ready, and blocked, and hand ready items to sub-sessions with a recommended model and effort. |
+| `/heavyflow:next-tasks` | In the orchestrator session: post the cards of the tasks that can be started again, at the current point of the chat. |
 | `/heavyflow:task-start <ID>` | Claim a tracker item: check it is ready, create its branch, open its draft pull request, assign its issue, set its start date. `--check` only reports. |
 | `/heavyflow:task-finish` | Run the project's validation commands, the checks, and the reviewer once; mark the pull request ready. |
 | `/heavyflow:task-merge [number]` | Check the merge gate, ask you once, squash merge, and clean up. |
@@ -145,30 +146,31 @@ documentation and tracking, conventions, and correctness. It carries no
 project rules of its own; it reads the documents your project's config
 lists.
 
-### The next tasks pane (prototype)
+### Finding the next tasks again
 
-A card the orchestrator proposes scrolls away as the conversation goes on.
-The plugin therefore also lists the proposals in a pane beside the chat,
-where they stay in sight:
+A card the orchestrator proposes scrolls away as the conversation goes on,
+most of all while several tasks run at once. Two things bring the proposals
+back:
 
-- The pane opens when the orchestrator proposes tasks, and with
-  `/next-tasks`.
+- `/heavyflow:next-tasks` has the orchestrator post the cards again, at the
+  current point of the chat. It checks first which tasks can still be
+  started, so a card it posts is one you can start. This takes a turn of
+  the orchestrator, not an instant.
 - While tasks wait to be started, a row above the message box says how
-  many, with a **Next tasks** button that opens the pane again after it
-  was closed.
-- Each task shows the model and effort the orchestrator recommends, with
-  pickers to change them, a **Start** button, and **Remove**.
-- Start writes the request into the message box, naming the task with the
-  model and effort you picked. You send it, and the orchestrator starts
-  the sub-session as it would from the chat. The pane starts nothing
-  itself.
+  many. **Show cards** there writes `/heavyflow:next-tasks` into the
+  message box for you to send, and **List** opens a pane that lists the
+  tasks with the recommended model and effort. `/task-list` opens the same
+  pane.
 
-This part is a prototype. It uses Claude Code's function hooks, an early
-access interface that may change between Claude Code releases; it was
-written against version 2.1.334. Where the hooks do not load, or a surface
-shows no panes, nothing else changes: the proposals are in the chat as
-before. Its code is `hooks/register.tsx`, and its tests run with
-`claude plugin test .`.
+The pane and the row only inform: a task starts from its card, or when you
+say so in the chat.
+
+The row and the pane are a prototype. They use Claude Code's function
+hooks, an early access interface that may change between Claude Code
+releases; they were written against version 2.1.334. Where the hooks do
+not load, nothing else changes: the proposals are in the chat as before,
+and `/heavyflow:next-tasks` works without them. Their code is
+`hooks/register.tsx`, and its tests run with `claude plugin test .`.
 
 What is always asked, whatever else is automated: the merge of each pull
 request, and every force push, `git reset --hard`, `git clean`, and branch

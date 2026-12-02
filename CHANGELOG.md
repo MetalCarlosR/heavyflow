@@ -6,9 +6,16 @@ workflow.
 
 ## Unreleased
 
-- Fix: Start in the next tasks pane writes the request into the message
-  box for you to send. Before, the plugin submitted the prompt itself, and
-  the desktop app refused to start a session on it.
+- New: `/heavyflow:next-tasks` has the orchestrator post the cards of the
+  tasks that can be started again, at the current point of the chat.
+- Changed: the next tasks pane only lists the tasks, with the recommended
+  model and effort; its pickers and its Start and Remove buttons are gone.
+  Start submitted a prompt of the plugin's own, and the desktop app refused
+  to start a session on it. The pane opens with `/task-list`, no longer
+  with `/next-tasks`, and no longer opens by itself.
+- Changed: the row above the message box has two buttons. **Show cards**
+  writes `/heavyflow:next-tasks` into the message box for you to send, and
+  **List** opens the pane.
 
 ## 0.1.6 - 2026-12-02
 

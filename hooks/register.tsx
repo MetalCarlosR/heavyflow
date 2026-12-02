@@ -1,13 +1,15 @@
-// The "next tasks" pane: the tasks an orchestrator session proposed, kept
-// beside the chat so that they stay in sight while the conversation moves on.
+// The "next tasks" list: the tasks an orchestrator session proposed and that
+// still wait to be started, kept in sight while the conversation moves on.
 //
 // The orchestrator posts its proposals with the tool this module registers.
-// The pane lists them, each with the model and effort it would start with,
-// and a Start button. Start writes the request into the message box, and the
-// developer sends it; the session then starts the sub-session the way the
-// orchestrate skill describes. The pane starts nothing by itself, and submits
-// nothing: the desktop app starts sessions only on the developer's own words,
-// and refuses a start on a prompt a plugin submitted.
+// A row above the message box then says how many tasks wait, with two
+// buttons: one writes the command that posts their cards again into the
+// message box, the other opens a pane that lists them.
+//
+// Nothing here starts a task, and nothing here submits a prompt: tasks are
+// started from their cards in the chat, on the developer's own word. The
+// desktop app starts sessions only on those, and refuses a start on a prompt
+// a plugin submitted.
 //
 // EARLY ACCESS: Claude Code's function hooks may change between releases.
 // If this module does not load, the plugin's skills and scripts still do.
@@ -19,26 +21,24 @@ import type { NextTask, NextTaskBoard } from '../types'
 
 const PANE = 'heavyflow-next-tasks'
 const TITLE = 'Next tasks'
-const COMMAND = 'next-tasks'
+// Not "tasks": Claude Code has a command of that name.
+const COMMAND = 'task-list'
 const TOOL_NAME = 'next_tasks'
 // The registered tool's full name: mcp__<plugin>__<name>.
 const TOOL = 'mcp__heavyflow__next_tasks'
+// The skill that posts the cards again, as the developer types it.
+const CARDS_COMMAND = '/heavyflow:next-tasks'
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
-const EMPTY: NextTaskBoard = { tasks: [], models: [], efforts: [] }
+const EMPTY: NextTaskBoard = { tasks: [] }
 // Change the tag when the board's fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const board = atom({ plugin: 'heavyflow', key: 'board' } as const, EMPTY, {
-  shape: 'board-1',
+  shape: 'board-2',
 })
 
 const text = (value: unknown, limit: number): string =>
   typeof value === 'string' ? value.trim().slice(0, limit) : ''
-
-const texts = (value: unknown, limit: number): string[] =>
-  Array.isArray(value)
-    ? [...new Set(value.map(one => text(one, limit)).filter(Boolean))]
-    : []
 
 // The tool's input as the model sent it, made into a board. Nothing in it is
 // trusted to have the right shape.
@@ -54,62 +54,50 @@ const boardFrom = (input: Record<string, unknown>): NextTaskBoard => {
       continue
     }
     seen.add(id)
+
+    const effort = text(row.effort, 20)
+
     tasks.push({
       id,
       title: text(row.title, 200),
       model: text(row.model, 60),
-      effort: text(row.effort, 20),
+      effort: EFFORTS.includes(effort) ? effort : '',
       reason: text(row.reason, 300),
-      isRequested: false,
     })
   }
 
-  const efforts = texts(input.efforts, 20).filter(one => EFFORTS.includes(one))
-
-  return { tasks, models: texts(input.models, 60), efforts }
+  return { tasks }
 }
 
-// The options of a picker: the board's list, and the task's own value when the
-// list lacks it, so that the recommendation is always one of them.
-const optionsOf = (list: readonly string[], own: string) =>
-  [...new Set([own, ...list].filter(Boolean))].map(value => ({ value }))
+const countOf = (count: number): string =>
+  count === 1 ? '1 task ready to start' : `${count} tasks ready to start`
 
-const startPrompt = (task: NextTask): string => {
-  const what = task.title ? `${task.id}: ${task.title}` : task.id
-  const how = [
-    task.model && `model ${task.model}`,
-    task.effort && `effort ${task.effort}`,
-  ].filter(Boolean)
+// What the orchestrator recommends for a task, in one line.
+const recommendationOf = (task: NextTask): string => {
+  const parts = [task.model, task.effort && `effort ${task.effort}`].filter(
+    Boolean,
+  )
 
-  // The developer reads this in their message box before sending it, so it
-  // is one short sentence.
-  return [
-    `Start the task "${what}" now, as you proposed it,`,
-    how.length > 0
-      ? `with ${how.join(' and ')}.`
-      : 'with the model and effort you recommend.',
-  ].join(' ')
+  return parts.length > 0 ? `Recommended: ${parts.join(', ')}` : ''
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: 'Show the next tasks the orchestrator proposed, in a pane',
+      description: 'List the tasks the orchestrator proposed, in a pane',
     })
     await $.tool.register({
       name: TOOL_NAME,
       title: 'Post the next tasks',
       description: [
-        'Shows the developer the tasks that can be started next, in a pane that',
-        'stays beside the chat. Call it whenever you propose tasks to start as',
-        'sub-sessions, and again whenever that list changes: a task was started',
-        'or finished, or another became ready. Each call replaces the whole',
-        'list; an empty list clears the pane. The pane only shows the list: when',
-        'the developer presses Start there, the request is written into their',
-        'message box and they send it, so it reaches you as their own message',
-        'naming the task with the model and effort they picked, and you start',
-        'it then.',
+        'Keeps the list of the tasks that can be started next, which the',
+        'developer sees as a count above the message box and as a list in a',
+        'pane. Call it whenever you propose tasks to start as sub-sessions,',
+        'and again whenever that list changes: a task was started or finished,',
+        'or another became ready. Each call replaces the whole list; an empty',
+        'list clears it. The list only informs: the developer starts a task',
+        `from its card in the chat, and ${CARDS_COMMAND} posts the cards again.`,
       ].join(' '),
       isReadOnly: true,
       inputSchema: {
@@ -141,18 +129,6 @@ export const register: Register = on => {
               },
             },
           },
-          models: {
-            type: 'array',
-            items: { type: 'string' },
-            description:
-              'The models the developer may pick from: models.preferred of the config.',
-          },
-          efforts: {
-            type: 'array',
-            items: { type: 'string', enum: EFFORTS },
-            description:
-              'The efforts the developer may pick from: the range of the config.',
-          },
         },
       },
     })
@@ -165,7 +141,7 @@ export const register: Register = on => {
     const { tasks } = await read($, board)
 
     if (!isPlaced) {
-      return { text: 'This surface shows no panes; the tasks stay in the chat.' }
+      return { text: 'This surface shows no panes; the tasks are in the chat.' }
     }
 
     return {
@@ -176,48 +152,63 @@ export const register: Register = on => {
     }
   })
 
-  // Served ahead of the permission check: the call only changes what the pane
+  // Served ahead of the permission check: the call only changes what the list
   // shows, so the developer is not asked about it.
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const posted = boardFrom(e as unknown as Record<string, unknown>)
     await update($, board, () => posted)
 
-    if (posted.tasks.length === 0) {
-      return { result: 'The next tasks pane is now empty.' }
-    }
-
-    const { isPlaced } = await $.ui.open({ id: PANE, title: TITLE })
-
     return {
-      result: isPlaced
-        ? `The next tasks pane lists ${posted.tasks.length} task(s). The developer starts one there or in the chat.`
-        : `Kept ${posted.tasks.length} task(s), but this surface shows no pane: propose them in the chat as well.`,
+      result:
+        posted.tasks.length === 0
+          ? 'The next tasks list is now empty.'
+          : `The next tasks list holds ${posted.tasks.length} task(s). The developer starts one from its card in the chat.`,
     }
   })
 
-  // A row above the message box while tasks wait to be started, so that the
-  // pane is one press away after it was closed. With nothing to start there
-  // is no row.
+  // A row above the message box while tasks wait to be started. With nothing
+  // to start there is no row.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const { tasks } = await read($, board)
-    const waiting = tasks.filter(one => !one.isRequested).length
 
-    if (e.props.hasSurvey || waiting === 0) {
+    if (e.props.hasSurvey || tasks.length === 0) {
       return next(e)
     }
 
     const { Box, Button, Text } = $.ui.resolve(e)
 
+    // The command goes into the message box and the developer sends it, so
+    // that the cards are posted on their own word. It is written only into an
+    // empty box: a command has to open the message, and a draft is not ours to
+    // write over.
+    const showCards = async () => {
+      const draft = await $.prompt.read()
+
+      if (draft.text.trim() !== '') {
+        $.ui.toast(
+          `Send or clear your draft first, then press Show cards again, or type ${CARDS_COMMAND}.`,
+        )
+
+        return
+      }
+
+      const { isFilled } = await $.prompt.fill({
+        text: CARDS_COMMAND,
+        mode: 'replace',
+      })
+
+      if (!isFilled) {
+        $.ui.toast(`The message box could not take it. Type ${CARDS_COMMAND}.`)
+      }
+    }
+
     return (
       <Box flexDirection="row" gap="sm" alignItems="center">
-        <Text dimColor>
-          {waiting === 1
-            ? '1 task ready to start'
-            : `${waiting} tasks ready to start`}
-        </Text>
+        <Text dimColor>{countOf(tasks.length)}</Text>
+        <Button key="show-cards" label="Show cards" onPress={showCards} />
         <Button
-          key="open-next-tasks"
-          label="Next tasks"
+          key="open-task-list"
+          label="List"
           onPress={async () => {
             await $.ui.open({ id: PANE, title: TITLE })
           }}
@@ -226,61 +217,10 @@ export const register: Register = on => {
     )
   })
 
+  // The pane only informs: it has no buttons.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Select, Text } = $.ui.resolve(e)
-    const { tasks, models, efforts } = await read($, board)
-
-    const change = (id: string, field: 'model' | 'effort') => (value: string) =>
-      update($, board, now => ({
-        ...now,
-        tasks: now.tasks.map(one =>
-          one.id === id ? { ...one, [field]: value } : one,
-        ),
-      }))
-
-    const mark = (id: string, isRequested: boolean) =>
-      update($, board, now => ({
-        ...now,
-        tasks: now.tasks.map(one =>
-          one.id === id ? { ...one, isRequested } : one,
-        ),
-      }))
-
-    const start = (id: string) => async () => {
-      // Read the task as it stands at the press, not as it was drawn.
-      let picked: NextTask | undefined
-      await update($, board, now => {
-        picked = now.tasks.find(one => one.id === id)
-
-        return now
-      })
-
-      if (picked === undefined || picked.isRequested) {
-        return
-      }
-
-      // Appended, so that a draft the developer was typing is not lost.
-      const { isFilled } = await $.prompt.fill({
-        text: startPrompt(picked),
-        mode: 'append',
-      })
-
-      if (!isFilled) {
-        $.ui.toast(
-          'The message box could not take the request. Ask for the task in the chat.',
-        )
-
-        return
-      }
-
-      await mark(id, true)
-    }
-
-    const remove = (id: string) => () =>
-      update($, board, now => ({
-        ...now,
-        tasks: now.tasks.filter(one => one.id !== id),
-      }))
+    const { Box, Text } = $.ui.resolve(e)
+    const { tasks } = await read($, board)
 
     if (tasks.length === 0) {
       return (
@@ -293,86 +233,33 @@ export const register: Register = on => {
       )
     }
 
-    // One box per task, so that each task's pickers and buttons plainly
-    // belong to it. Spacing is in step names: every surface sizes them its
-    // own way, and on the terminal the small ones cost no rows.
+    // One box per task. Spacing is in step names: every surface sizes them
+    // its own way, and on the terminal the small ones cost no rows.
     return (
       <Box flexDirection="column" gap="md">
-        <Text dimColor>
-          {tasks.length === 1
-            ? '1 task ready to start'
-            : `${tasks.length} tasks ready to start`}
-        </Text>
+        <Text dimColor>{countOf(tasks.length)}</Text>
         {tasks.map(task => (
           <Box
             flexDirection="column"
-            gap="md"
+            gap="xs"
             borderStyle="round"
             borderDimColor
             paddingX="md"
             paddingY="sm"
           >
-            <Box flexDirection="column" gap="xs">
-              <Text bold>
-                {task.id}
-                {task.title ? `  ${task.title}` : ''}
-              </Text>
-              {task.reason !== '' && <Text dimColor>{task.reason}</Text>}
-            </Box>
-            {task.isRequested ? (
-              <Box flexDirection="column" gap="sm">
-                <Text color="success">
-                  {`In the message box: ${task.model || 'recommended model'}, ${
-                    task.effort || 'recommended effort'
-                  }. Send it to start.`}
-                </Text>
-                <Box flexDirection="row" gap="sm">
-                  <Button
-                    key={`again-${task.id}`}
-                    label="Show Start again"
-                    onPress={() => mark(task.id, false)}
-                  />
-                </Box>
-              </Box>
-            ) : (
-              <Box flexDirection="column" gap="sm">
-                <Box flexDirection="row" flexWrap="wrap" columnGap="lg" rowGap="sm">
-                  {optionsOf(models, task.model).length > 0 && (
-                    <Select
-                      key={`model-${task.id}`}
-                      label="Model"
-                      options={optionsOf(models, task.model)}
-                      value={task.model || undefined}
-                      onSelect={change(task.id, 'model')}
-                    />
-                  )}
-                  {optionsOf(efforts, task.effort).length > 0 && (
-                    <Select
-                      key={`effort-${task.id}`}
-                      label="Effort"
-                      options={optionsOf(efforts, task.effort)}
-                      value={task.effort || undefined}
-                      onSelect={change(task.id, 'effort')}
-                    />
-                  )}
-                </Box>
-                <Box flexDirection="row" gap="sm">
-                  <Button
-                    key={`start-${task.id}`}
-                    label="Start"
-                    variant="primary"
-                    onPress={start(task.id)}
-                  />
-                  <Button
-                    key={`remove-${task.id}`}
-                    label="Remove"
-                    onPress={remove(task.id)}
-                  />
-                </Box>
-              </Box>
+            <Text bold>
+              {task.id}
+              {task.title ? `  ${task.title}` : ''}
+            </Text>
+            {recommendationOf(task) !== '' && (
+              <Text>{recommendationOf(task)}</Text>
             )}
+            {task.reason !== '' && <Text dimColor>{task.reason}</Text>}
           </Box>
         ))}
+        <Text dimColor>
+          {`Start a task from its card in the chat. ${CARDS_COMMAND} posts the cards again.`}
+        </Text>
       </Box>
     )
   })
