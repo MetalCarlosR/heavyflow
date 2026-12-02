@@ -3,9 +3,11 @@
 //
 // The orchestrator posts its proposals with the tool this module registers.
 // The pane lists them, each with the model and effort it would start with,
-// and a Start button. Start sends a prompt to the session, which starts the
-// sub-session the way the orchestrate skill describes. The pane starts
-// nothing by itself.
+// and a Start button. Start writes the request into the message box, and the
+// developer sends it; the session then starts the sub-session the way the
+// orchestrate skill describes. The pane starts nothing by itself, and submits
+// nothing: the desktop app starts sessions only on the developer's own words,
+// and refuses a start on a prompt a plugin submitted.
 //
 // EARLY ACCESS: Claude Code's function hooks may change between releases.
 // If this module does not load, the plugin's skills and scripts still do.
@@ -79,13 +81,13 @@ const startPrompt = (task: NextTask): string => {
     task.effort && `effort ${task.effort}`,
   ].filter(Boolean)
 
+  // The developer reads this in their message box before sending it, so it
+  // is one short sentence.
   return [
-    `Start the sub-session for the task "${what}" now, as you proposed it.`,
+    `Start the task "${what}" now, as you proposed it,`,
     how.length > 0
-      ? `Start it with ${how.join(' and ')}.`
-      : 'Start it with the model and effort you recommend.',
-    'I pressed Start for it in the next tasks pane.',
-    `Afterwards, post the tasks that remain with the ${TOOL_NAME} tool.`,
+      ? `with ${how.join(' and ')}.`
+      : 'with the model and effort you recommend.',
   ].join(' ')
 }
 
@@ -104,8 +106,10 @@ export const register: Register = on => {
         'sub-sessions, and again whenever that list changes: a task was started',
         'or finished, or another became ready. Each call replaces the whole',
         'list; an empty list clears the pane. The pane only shows the list: when',
-        'the developer presses Start there, you receive a prompt that names the',
-        'task with the model and effort they picked, and you start it then.',
+        'the developer presses Start there, the request is written into their',
+        'message box and they send it, so it reaches you as their own message',
+        'naming the task with the model and effort they picked, and you start',
+        'it then.',
       ].join(' '),
       isReadOnly: true,
       inputSchema: {
@@ -234,27 +238,42 @@ export const register: Register = on => {
         ),
       }))
 
+    const mark = (id: string, isRequested: boolean) =>
+      update($, board, now => ({
+        ...now,
+        tasks: now.tasks.map(one =>
+          one.id === id ? { ...one, isRequested } : one,
+        ),
+      }))
+
     const start = (id: string) => async () => {
       // Read the task as it stands at the press, not as it was drawn.
       let picked: NextTask | undefined
       await update($, board, now => {
         picked = now.tasks.find(one => one.id === id)
 
-        return {
-          ...now,
-          tasks: now.tasks.map(one =>
-            one.id === id ? { ...one, isRequested: true } : one,
-          ),
-        }
+        return now
       })
 
-      if (picked !== undefined && !picked.isRequested) {
-        await $.prompt.submit({
-          text: startPrompt(picked),
-          asUser: true,
-          consent: `Pressed Start for ${picked.id} in the next tasks pane`,
-        })
+      if (picked === undefined || picked.isRequested) {
+        return
       }
+
+      // Appended, so that a draft the developer was typing is not lost.
+      const { isFilled } = await $.prompt.fill({
+        text: startPrompt(picked),
+        mode: 'append',
+      })
+
+      if (!isFilled) {
+        $.ui.toast(
+          'The message box could not take the request. Ask for the task in the chat.',
+        )
+
+        return
+      }
+
+      await mark(id, true)
     }
 
     const remove = (id: string) => () =>
@@ -301,10 +320,20 @@ export const register: Register = on => {
               {task.reason !== '' && <Text dimColor>{task.reason}</Text>}
             </Box>
             {task.isRequested ? (
-              <Text color="success">
-                Start requested: {task.model || 'recommended model'},{' '}
-                {task.effort || 'recommended effort'}
-              </Text>
+              <Box flexDirection="column" gap="sm">
+                <Text color="success">
+                  {`In the message box: ${task.model || 'recommended model'}, ${
+                    task.effort || 'recommended effort'
+                  }. Send it to start.`}
+                </Text>
+                <Box flexDirection="row" gap="sm">
+                  <Button
+                    key={`again-${task.id}`}
+                    label="Show Start again"
+                    onPress={() => mark(task.id, false)}
+                  />
+                </Box>
+              </Box>
             ) : (
               <Box flexDirection="column" gap="sm">
                 <Box flexDirection="row" flexWrap="wrap" columnGap="lg" rowGap="sm">

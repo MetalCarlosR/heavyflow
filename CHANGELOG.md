@@ -4,6 +4,12 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
+## Unreleased
+
+- Fix: Start in the next tasks pane writes the request into the message
+  box for you to send. Before, the plugin submitted the prompt itself, and
+  the desktop app refused to start a session on it.
+
 ## 0.1.6 - 2026-12-02
 
 - The next tasks pane draws each task in a box of its own, with the model

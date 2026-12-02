@@ -158,8 +158,10 @@ where they stay in sight:
   was closed.
 - Each task shows the model and effort the orchestrator recommends, with
   pickers to change them, a **Start** button, and **Remove**.
-- Start sends a prompt to the orchestrator session, which then starts the
-  sub-session as it would from the chat. The pane starts nothing itself.
+- Start writes the request into the message box, naming the task with the
+  model and effort you picked. You send it, and the orchestrator starts
+  the sub-session as it would from the chat. The pane starts nothing
+  itself.
 
 This part is a prototype. It uses Claude Code's function hooks, an early
 access interface that may change between Claude Code releases; it was

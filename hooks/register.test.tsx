@@ -50,8 +50,19 @@ const POSTED = {
 type On = Parameters<Parameters<typeof test>[1]>[1]
 
 const engine = (on: On) => {
-  const sent: { text: string; asUser?: true }[] & { opened: string[] } =
-    Object.assign([], { opened: [] as string[] })
+  // What reached the message box, with what the plugin submitted itself
+  // (nothing, ever), the panes it opened and the toasts it raised.
+  const sent: { text: string; mode: string }[] & {
+    submitted: string[]
+    opened: string[]
+    toasts: string[]
+    isBoxOpen: boolean
+  } = Object.assign([], {
+    submitted: [] as string[],
+    opened: [] as string[],
+    toasts: [] as string[],
+    isBoxOpen: true,
+  })
   on('command.register', () => ({ value: { command: 'next-tasks' } }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
   // What the engine draws in the band where the plugin draws no row: nothing.
@@ -63,9 +74,22 @@ const engine = (on: On) => {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => {
-    sent.push({ text: e.text, asUser: e.origin?.kind === 'plugin' ? e.origin.asUser : undefined })
+    sent.submitted.push(e.text)
 
     return { text: e.text }
+  })
+  on('prompt.fill', (_, e) => {
+    if (!sent.isBoxOpen) {
+      return { isFilled: false, refusal: 'dialog' }
+    }
+    sent.push({ text: e.text, mode: e.mode })
+
+    return { isFilled: true, text: e.text, cursor: e.text.length }
+  })
+  on('ui.toast', (_, e) => {
+    sent.toasts.push(String(e.text))
+
+    return { value: undefined }
   })
 
   return sent
@@ -180,7 +204,7 @@ test('a row above the message box opens the pane while tasks wait', async ($, on
   await done.unmount()
 })
 
-test('Start sends the task with its model and effort to the session, once', async ($, on) => {
+test('Start writes the task with its model and effort into the message box, once', async ($, on) => {
   const sent = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call(POSTED)
@@ -189,14 +213,41 @@ test('Start sends the task with its model and effort to the session, once', asyn
   await ui.press({ key: 'start-A1' })
 
   expect(sent.length).toBe(1)
-  expect(sent[0]?.text).toMatch(/"A1: Add the farewell function"/)
-  expect(sent[0]?.text).toMatch(/model Sonnet 5\.5 and effort medium/)
+  expect(sent[0]?.text).toBe(
+    'Start the task "A1: Add the farewell function" now, as you proposed it, with model Sonnet 5.5 and effort medium.',
+  )
+  // Appended, so that a draft in the box is kept; and the plugin submits
+  // nothing itself: the developer sends it.
+  expect(sent[0]?.mode).toBe('append')
+  expect(sent.submitted.length).toBe(0)
   expect(await ui.find({ key: 'start-A1' })).toBeUndefined()
   expect(
-    (await ui.find({ type: 'Text', text: /Start requested/ }))?.text,
-  ).toBe('Start requested: Sonnet 5.5, medium')
+    (await ui.find({ type: 'Text', text: /In the message box/ }))?.text,
+  ).toBe('In the message box: Sonnet 5.5, medium. Send it to start.')
   // The other task is still there to start.
   expect(await ui.find({ key: 'start-C2' })).toBeDefined()
+
+  // The developer cleared the box without sending: Start comes back.
+  await ui.press({ key: 'again-A1' })
+  expect(await ui.find({ key: 'start-A1' })).toBeDefined()
+  expect(sent.length).toBe(1)
+  await ui.unmount()
+})
+
+test('a message box that cannot take the request leaves the task to start', async ($, on) => {
+  const sent = engine(on)
+  sent.isBoxOpen = false
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call(POSTED)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'start-A1' })
+
+  expect(sent.length).toBe(0)
+  expect(sent.submitted.length).toBe(0)
+  expect(sent.toasts.length).toBe(1)
+  expect(sent.toasts[0]).toMatch(/could not take the request/)
+  expect(await ui.find({ key: 'start-A1' })).toBeDefined()
   await ui.unmount()
 })
 

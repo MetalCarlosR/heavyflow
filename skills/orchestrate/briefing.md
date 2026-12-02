@@ -59,10 +59,11 @@ stay in sight.
 - Call it again whenever that list changes: a task was started or
   finished, or another became ready. Each call replaces the whole list; an
   empty list clears the pane.
-- The pane starts nothing. When the developer presses Start there, a
-  prompt arrives that names the task with the model and effort they
-  picked. Treat it as their choice of that card: write the brief and start
-  the sub-session as you would from the chat, then post the list again.
+- The pane starts nothing. When the developer presses Start there, the
+  request is written into their message box, naming the task with the
+  model and effort they picked, and they send it. It is their own message:
+  write the brief and start the sub-session as you would for any request
+  in the chat, then post the list again.
 
 Where the session has no such tool, or the tool answers that no pane is
 shown, nothing changes: the proposals are in the chat.

@@ -11,7 +11,8 @@ export type NextTask = {
   effort: string
   // One line: why this model and effort.
   reason: string
-  // True once the developer pressed Start and the request went to the session.
+  // True once the developer pressed Start and the request was written into
+  // the message box, for them to send.
   isRequested: boolean
 }
 
