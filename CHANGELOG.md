@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.7 - 2026-12-15
 
 - New: `/heavyflow:next-tasks` has the orchestrator post the cards of the
   tasks that can be started again, at the current point of the chat.
