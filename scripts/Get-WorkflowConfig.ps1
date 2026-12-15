@@ -21,7 +21,14 @@ place in the output:
 With --global instead of --local a setting holds for every project on the
 machine. The reviewer's model and effort are never replaced.
 
-Prints one JSON object with the project folder and the config, and exits 0.
+Two more Git settings switch what the Claude desktop app does with a pull
+request once task-finish has made it ready. Both are off unless set:
+
+    git config --local heavyflow.autoFix true
+    git config --local heavyflow.autoArchive true
+
+Prints one JSON object with the project folder, the config, and
+pullRequestMonitor, which holds those two switches, and exits 0.
 When a developer's settings replaced anything, the object also has
 personalModels: which values were replaced, and the project's own values.
 When the file is missing or a value is wrong or missing, prints one line per
@@ -102,10 +109,42 @@ try
         exit 1
     }
 
+    # What the desktop app should do with a ready pull request.
+    $switches = [ordered]@{}
+    $switchProblems = @()
+    foreach ($name in @('autoFix', 'autoArchive'))
+    {
+        $value = ''
+        try
+        {
+            $value = Invoke-ToolText -Name 'git' -Arguments @('config', '--get', "heavyflow.$name") -Location $Root
+        }
+        catch
+        {
+            # Not set, or no Git: the switch is off.
+            $value = ''
+        }
+        $switch = Read-PersonalSwitch -Name $name -Value $value
+        $switches[$name] = $switch.on
+        if ($switch.problem)
+        {
+            $switchProblems += $switch.problem
+        }
+    }
+    if ($switchProblems.Count -gt 0)
+    {
+        foreach ($problem in $switchProblems)
+        {
+            Write-Output "heavyflow config: $problem"
+        }
+        exit 1
+    }
+
     $output = [ordered]@{
         root = $Root.Replace('\', '/')
         configFile = '.claude/heavyflow.json'
         config = $config
+        pullRequestMonitor = [pscustomobject]$switches
     }
     if (@($choice.applied).Count -gt 0)
     {

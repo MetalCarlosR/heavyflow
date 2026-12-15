@@ -24,7 +24,8 @@ It has two halves:
   Claude Code's PowerShell tool asks every time a script is started.
 - The GitHub CLI (`gh`) 2.72 or newer, signed in with the `project` scope:
   `gh auth refresh -s project`.
-- Claude Code. Built and tested with version 2.1.319.
+- Claude Code. Tested with version 2.1.345, the one the Claude desktop app
+  ran on 2026-12-15.
 - A project on GitHub. The workflow uses issues, pull requests, and a GitHub
   Project.
 
@@ -149,13 +150,15 @@ lists.
 ### Finding the next tasks again
 
 A card the orchestrator proposes scrolls away as the conversation goes on,
-most of all while several tasks run at once. Two things bring the proposals
-back:
+most of all while several tasks run at once. You can still reach the
+proposals:
 
 - `/heavyflow:next-tasks` has the orchestrator post the cards again, at the
   current point of the chat. It checks first which tasks can still be
   started, so a card it posts is one you can start. This takes a turn of
   the orchestrator, not an instant.
+- You do not need the card to start its task: tell the orchestrator, for
+  example "start A1", and it starts that same card.
 - While tasks wait to be started, a row above the message box says how
   many. **Show cards** there writes `/heavyflow:next-tasks` into the
   message box for you to send, and **List** opens a pane that lists the
@@ -167,10 +170,27 @@ say so in the chat.
 
 The row and the pane are a prototype. They use Claude Code's function
 hooks, an early access interface that may change between Claude Code
-releases; they were written against version 2.1.334. Where the hooks do
+releases; their tests pass on version 2.1.345. Where the hooks do
 not load, nothing else changes: the proposals are in the chat as before,
 and `/heavyflow:next-tasks` works without them. Their code is
 `hooks/register.tsx`, and its tests run with `claude plugin test .`.
+
+### Pull requests that look after themselves
+
+In the Claude desktop app, two Git settings of your own have the app look
+after a sub-session's pull request once it is ready. Both are off unless you
+set them:
+
+- `git config --local heavyflow.autoFix true`: the app wakes the session to
+  fix a failed check, a conflict, or a review comment, and the reviewer
+  looks again at what it pushed.
+- `git config --local heavyflow.autoArchive true`: the app archives the
+  session and removes its worktree once the pull request is merged or
+  closed. Files there that Git does not track can be lost.
+
+Neither merges anything. The app also has a "Merge when ready" switch;
+heavyflow does not use it, because it merges without your yes at that moment
+and without the merge gate.
 
 What is always asked, whatever else is automated: the merge of each pull
 request, and every force push, `git reset --hard`, `git clean`, and branch

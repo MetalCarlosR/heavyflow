@@ -125,6 +125,30 @@ The reviewer agent's model and effort stay the project's for everyone,
 because its report can be what approves a pull request. The model of the
 session you type in is your own choice in Claude Code, as always.
 
+## Pull requests that look after themselves
+
+In the Claude desktop app, two settings have the app look after a session's
+pull request once `/heavyflow:task-finish` has made it ready. Both are off
+unless you set them, and they affect only your own sessions:
+
+```powershell
+git config --local heavyflow.autoFix true
+```
+
+The app wakes the session when a check fails, the branch conflicts, or
+someone comments. The session fixes what belongs to its task, has the
+reviewer look again, and reports. Anything else it raises with you.
+
+```powershell
+git config --local heavyflow.autoArchive true
+```
+
+The app archives a sub-session once its pull request is merged or closed,
+and removes its worktree. Files there that Git does not track can be lost.
+
+The app may ask you to approve each switch. Neither one merges anything:
+you are still asked before every merge.
+
 ## What is always asked
 
 Whatever else is automated, a session asks you before it merges a pull

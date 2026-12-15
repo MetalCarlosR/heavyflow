@@ -89,6 +89,18 @@ git config --local heavyflow.minimumEffort <effort>
 git config --local heavyflow.maximumEffort <effort>
 ```
 
+In the Claude desktop app two more settings, both off unless you set them,
+have the app look after a session's pull request once it is ready:
+
+```powershell
+git config --local heavyflow.autoFix true
+git config --local heavyflow.autoArchive true
+```
+
+With `autoFix` the app wakes the session to fix a failed check, a conflict,
+or a review comment. With `autoArchive` it archives a sub-session and
+removes its worktree once the pull request is merged or closed.
+
 The project is already set up; you do not run the setup again. To see what
 is still missing on your side, such as access to the repository or to the
 GitHub Project, ask in Claude Code what is left for you to do, or run

@@ -123,6 +123,30 @@ their machine, and `git config --local --unset heavyflow.models` returns to
 the project's. The reviewer's model and effort are the project's for
 everyone; changing them is a change to the config, agreed by the team.
 
+When the developer says to start a task you already proposed as a card,
+start that card, as the briefing's "Starting a card on the developer's
+word" says.
+
+In the Claude desktop app the developer may also choose what the app does
+with each sub-session's pull request once it is ready. Both are off unless
+they set them, and the same script prints them as `pullRequestMonitor`:
+
+```text
+git config --local heavyflow.autoFix true
+git config --local heavyflow.autoArchive true
+```
+
+With `autoFix` the app wakes the sub-session when a check fails, the branch
+conflicts, or someone comments, and it fixes what is within its task. With
+`autoArchive` the app archives the sub-session, and removes its worktree,
+once its pull request is merged or closed; files there that Git does not
+track can be lost. `/heavyflow:task-finish` switches them on, and the app may
+ask the developer to approve it. Mention them when a developer is busy with
+failed checks or with closing finished sessions; do not set them unasked.
+Do not suggest the app's own auto-archive setting in their place: it covers
+every session, so this one would be archived when a pull request of its own
+closes.
+
 ## Reviewing a finished sub-session
 
 A sub-session's turn can end before its task has: its reviewer may run in
@@ -146,9 +170,14 @@ Read it (`gh pr view <number> --comments`), read the change
   the change and not as a log of changes;
 - the sub-session's report separates what it verified from what it did not.
 
-Sub-sessions do not wait for the pull request's checks: a session cannot
-keep watching them. Confirm the checks yourself before you present a result
-as ready to merge: `gh pr checks <number> --watch`.
+Sub-sessions do not wait for the pull request's checks. Confirm the checks
+yourself before you present a result as ready to merge:
+`gh pr checks <number> --watch`.
+
+With `pullRequestMonitor.autoFix` on, the app wakes a sub-session when a
+check fails, and the session reports again after its fix. Do not send it the
+same failure. Wait for that report, then read the change again: what you
+reviewed before is no longer what would merge.
 
 Send problems back to the same sub-session rather than starting a new one.
 Then present the result to the developer.

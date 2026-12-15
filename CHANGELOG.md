@@ -16,6 +16,22 @@ workflow.
 - Changed: the row above the message box has two buttons. **Show cards**
   writes `/heavyflow:next-tasks` into the message box for you to send, and
   **List** opens the pane.
+- New: say "start A1" and the orchestrator starts the card it already
+  posted, without writing the brief again.
+- New, off unless you set them, for the Claude desktop app:
+  `heavyflow.autoFix` has the app wake a session when its pull request has a
+  failed check, a conflict, or a comment, and `heavyflow.autoArchive` has it
+  archive a sub-session when its pull request closes. Both are Git settings
+  of your own.
+- Changed: the merge gate says how many commits were pushed after the
+  reviewed one, and `/heavyflow:task-merge` does not ask to merge while one
+  of them needs a review. The merge names the commit the gate passed, so
+  GitHub refuses it when something was pushed in between.
+- Changed: the settings template asks before the desktop app's "Merge when
+  ready" and before the GitHub server's merge tool. Both merge without the
+  merge gate. Run `/heavyflow:project-bootstrap refresh` to add these rules
+  to a project that is already set up.
+- Tested with Claude Code 2.1.345.
 
 ## 0.1.6 - 2026-12-02
 

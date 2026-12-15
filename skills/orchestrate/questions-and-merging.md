@@ -81,6 +81,9 @@ Use these two instructions in the brief template:
   ask its sub-session to merge `origin/<base branch>` into its branch, keep
   both sides where both edited the same place, push, and report. Never ask
   for a rebase, which would need a force push.
+  Where the app wakes sub-sessions about their own pull requests
+  (`pullRequestMonitor.autoFix`), the session starts on the conflict by
+  itself; do not ask it as well.
 - Such an update needs no new reviewer run when the resolution only combines
   both sides, for example two entries added to the same list. Read the
   resolution yourself, and ask for a new review when it changes behaviour.
@@ -94,6 +97,10 @@ A sub-session's worktree and local branch stay until the developer agrees to
 remove them. `/heavyflow:task-merge` merges without deleting the local
 branch when another worktree has it checked out, and reports the worktree
 and the branch it left.
+
+A developer who set `heavyflow.autoArchive` agreed to this beforehand: the
+app archives the session and removes its worktree after the merge. List only
+what is still there.
 
 When the developer agrees to remove them:
 

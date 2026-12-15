@@ -47,6 +47,22 @@ the latest reviewer report posted on it has the reviewer's form and its
 result line is `Result: clean`. The config's `merge.approval` chooses
 between them, or leaves it to the number of developers.
 
+Keep `pullRequest.headCommit` from the report: it is the commit the gate
+passed, and the one the developer's yes will cover.
+
+If `commitsAfterReview` is more than 0, commits were pushed after the one
+the reviewer read. Look at them before asking:
+`git log --first-parent <reviewed commit>..origin/<branch>`, after a fetch.
+
+- Commits that only merge the base branch and combine both sides need no
+  new review.
+- A quick correction of a `major` or `minor` finding that the report itself
+  lists needs no new review either. `/heavyflow:task-finish` allows it. Read
+  the commit, and name it in one line above the merge question.
+- Any other commit was never reviewed. Do not ask to merge: say which
+  commits these are, and have the reviewer run again and its report posted,
+  by the session that made them or on this branch.
+
 ## 2. Ask once
 
 Ask the developer exactly one question:
@@ -69,15 +85,21 @@ merge the base branch into it, check the gate again and ask again.
    `git worktree list --porcelain`.
    - **This checkout is the repository's main checkout and no other worktree
      has the branch:** merge with
-     `gh pr merge <number> --squash --delete-branch --subject "<title>"`.
+     `gh pr merge <number> --squash --delete-branch --match-head-commit <headCommit> --subject "<title>"`.
    - **Another worktree has the branch checked out, or this session itself
      works in a linked worktree:** merge without `--delete-branch`:
-     `gh pr merge <number> --squash --subject "<title>"`. With that option
-     `gh` also deletes the local branch and tries to remove the worktree that
-     has it checked out, which would delete a sub-session's worktree without
-     the developer's yes.
+     `gh pr merge <number> --squash --match-head-commit <headCommit> --subject "<title>"`.
+     With `--delete-branch`, `gh` also deletes the local branch and tries to
+     remove the worktree that has it checked out, which would delete a
+     sub-session's worktree without the developer's yes.
+
+   `--match-head-commit` makes GitHub refuse when something was pushed
+   since the gate passed, as a session that fixes its own pull request may
+   do. The yes does not cover that push: start again at step 1.
    Run the merge on its own, never combined with other commands. Never add
-   `--admin`, `--auto`, `--merge`, or `--rebase`.
+   `--admin`, `--auto`, `--merge`, or `--rebase`. Never merge any other way
+   either, such as with the desktop app's "Merge when ready" or a GitHub
+   tool: those merge without this gate.
 2. Whatever it prints, confirm the result with
    `gh pr view <number> --json state,mergeCommit`. The command can report an
    error after it has merged.
@@ -92,7 +114,9 @@ merge the base branch into it, check the gate again and ask again.
   merges a sub-session's pull request from the main checkout: update the
   base branch with `git pull --ff-only` when it is checked out here, leave
   that worktree and its local branch in place, and report both. Remove them
-  only when the developer asks.
+  only when the developer asks. The app may archive that session and remove
+  its worktree by itself when the developer switched that on; report what
+  `git worktree list` still shows.
 - If this session works in a linked worktree, leave it and its branch in
   place and report them; ask the developer before removing the worktree
   with `git worktree remove <path>`.

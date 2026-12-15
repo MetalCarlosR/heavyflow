@@ -131,7 +131,10 @@
       "PowerShell(gh pr merge --merge*)",
       "PowerShell(gh pr merge * --merge*)",
       "PowerShell(gh pr merge --rebase*)",
-      "PowerShell(gh pr merge * --rebase*)"
+      "PowerShell(gh pr merge * --rebase*)",
+      "mcp__ccd_pr__set_auto_merge",
+      "mcp__github__merge_pull_request",
+      "mcp__plugin_github_github__merge_pull_request"
     ]
   },
   "hooks": {

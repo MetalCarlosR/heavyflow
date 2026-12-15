@@ -17,6 +17,11 @@ It runs in the orchestrator session. Where this session has not acted as
 the project's orchestrator, say so in one line and follow
 `/heavyflow:orchestrate` instead: it ends with the same proposals.
 
+If the developer asks to start a task they name, rather than to see the
+cards, do not post cards: start that card, as "Starting a card on the
+developer's word" in
+`${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/briefing.md` says.
+
 ## 1. Find what can be started now
 
 Start from the tasks you proposed in this conversation that were not

@@ -162,6 +162,31 @@ try
         Assert-True ($null -eq $again.PSObject.Properties['personalModels']) 'the project''s values again once unset'
     }
 
+    Test-Case 'Config: a developer''s Git settings switch the pull request monitor' {
+        $without = (Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1').Output | ConvertFrom-Json
+        Assert-True (-not $without.pullRequestMonitor.autoFix) 'auto-fix is off by default'
+        Assert-True (-not $without.pullRequestMonitor.autoArchive) 'auto-archive is off by default'
+        try
+        {
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.autoFix', 'true'))
+            $with = (Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1').Output | ConvertFrom-Json
+            Assert-True $with.pullRequestMonitor.autoFix 'auto-fix is on'
+            Assert-True (-not $with.pullRequestMonitor.autoArchive) 'each is set on its own'
+
+            [void](Invoke-Tool 'git' @('config', '--local', 'heavyflow.autoArchive', 'maybe'))
+            $wrong = Invoke-Plugin 'scripts/Get-WorkflowConfig.ps1'
+            Assert-Equal 1 $wrong.ExitCode 'a wrong value stops the script'
+            Assert-Contains @($wrong.Output) "heavyflow config: your Git setting heavyflow.autoArchive is 'maybe'" 'message'
+        }
+        finally
+        {
+            foreach ($name in @('autoFix', 'autoArchive'))
+            {
+                [void](Invoke-Tool 'git' @('config', '--local', '--unset', "heavyflow.$name"))
+            }
+        }
+    }
+
     Test-Case 'Developer: someone with access and a branch prefix is ready' {
         $result = Invoke-Plugin 'scripts/Get-DeveloperStatus.ps1'
         Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
@@ -270,6 +295,21 @@ try
         # The current branch's pull request is found without a number.
         $implicit = (Invoke-Plugin 'scripts/Test-MergeGate.ps1').Output | ConvertFrom-Json
         Assert-Equal 4 $implicit.pullRequest.number 'pull request of the current branch'
+    }
+
+    Test-Case 'Gate: commits pushed after the review are counted, and a merge for the reviewed commit is refused' {
+        $reviewed = (Invoke-Tool 'git' @('rev-parse', 'HEAD')).Output.Trim()
+        foreach ($subject in @('A1: Fix a check', 'A1: Fix it again'))
+        {
+            Assert-Equal 0 (Invoke-Tool 'git' @('commit', '--quiet', '--allow-empty', '-m', $subject)).ExitCode 'git commit'
+        }
+        Assert-Equal 0 (Invoke-Tool 'git' @('push', '--quiet')).ExitCode 'git push'
+        $gate = (Invoke-Plugin 'scripts/Test-MergeGate.ps1' @('-PullRequest', '4')).Output | ConvertFrom-Json
+        Assert-Equal 2 $gate.commitsAfterReview 'commits after the review'
+        $refused = Invoke-Tool 'gh' @('pr', 'merge', '4', '--squash', '--match-head-commit', $reviewed, '--subject', 'A1')
+        Assert-Equal 1 $refused.ExitCode 'a merge for the reviewed commit'
+        Assert-Contains @($refused.Output) 'Head branch was modified' 'message'
+        Assert-Equal 'OPEN' ((Invoke-Tool 'gh' @('pr', 'view', '4', '--json', 'state')).Output | ConvertFrom-Json).state 'still open'
     }
 
     # What /heavyflow:tracker-sync does.

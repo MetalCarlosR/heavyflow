@@ -555,6 +555,26 @@ function Set-PersonalModelChoice
 # Trackers
 # ---------------------------------------------------------------------------
 
+function Read-PersonalSwitch
+{
+    # Reads one on-or-off choice of a developer, kept as a Git setting like
+    # the branch prefix. Returns whether it is on, and a problem when the
+    # value is neither on nor off. A setting that is absent is off.
+    param(
+        [Parameter(Mandatory = $true)] [string] $Name,
+        $Value
+    )
+
+    $text = ([string]$Value).Trim().ToLowerInvariant()
+    $on = (@('true', 'yes', 'on', '1') -contains $text)
+    $problem = ''
+    if ((-not $on) -and (@('', 'false', 'no', 'off', '0') -notcontains $text))
+    {
+        $problem = "your Git setting heavyflow.$Name is '$(([string]$Value).Trim())'; it must be true or false"
+    }
+    return [pscustomobject]@{ on = $on; problem = $problem }
+}
+
 function Split-MarkdownRow
 {
     param([string] $Text)
@@ -1733,6 +1753,7 @@ function Get-MergeGateReport
 
     $approvalPass = $false
     $approvalDetail = ''
+    $commitsAfterReview = 0
     if (-not $mode)
     {
         $approvalDetail = 'the list of collaborators could not be read, so the gate cannot tell which approval applies; naming the developers in team.developers of the config makes it independent of that list'
@@ -1819,6 +1840,24 @@ function Get-MergeGateReport
         {
             $approvalPass = $true
             $approvalDetail = "the latest reviewer report, for commit $($report.commit), is clean"
+
+            # Some later commits need no new review: one that only merges the
+            # base branch, or a quick correction of a finding in the report.
+            # So later commits do not fail the gate. They are counted, so
+            # that whoever merges looks at them first.
+            $ordered = @($commits | Select-Object -Unique)
+            for ($index = 0; $index -lt $ordered.Count; $index++)
+            {
+                if ($ordered[$index].StartsWith($report.commit))
+                {
+                    $commitsAfterReview = $ordered.Count - 1 - $index
+                    break
+                }
+            }
+            if ($commitsAfterReview -gt 0)
+            {
+                $approvalDetail += "; $commitsAfterReview later commit(s) are not reviewed"
+            }
         }
     }
     $conditions += [pscustomobject]@{ name = 'approval'; pass = $approvalPass; detail = $approvalDetail }
@@ -1835,6 +1874,7 @@ function Get-MergeGateReport
         }
         mode = $mode
         approvalsRequired = $approvalsRequired
+        commitsAfterReview = $commitsAfterReview
         developers = @($developers)
         reviewRequest = @($reviewRequest)
         collaborators = @($Collaborators)

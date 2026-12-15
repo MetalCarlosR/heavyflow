@@ -209,6 +209,24 @@ Test-Case 'Personal models: a wrong effort and a range that does not fit are pro
     Assert-Contains @($range.Choice.problems) 'the lowest effort, high, is higher than the highest, medium' 'the range'
 }
 
+Test-Case 'Personal switches: off unless set, and a wrong value is a problem' {
+    foreach ($value in @('', $null, 'false', 'No', 'off', '0'))
+    {
+        $off = Read-PersonalSwitch -Name 'autoFix' -Value $value
+        Assert-True (-not $off.on) "'$value' is off"
+        Assert-Equal '' $off.problem "no problem with '$value'"
+    }
+    foreach ($value in @('true', 'Yes', 'on', '1', ' true '))
+    {
+        $on = Read-PersonalSwitch -Name 'autoFix' -Value $value
+        Assert-True $on.on "'$value' is on"
+        Assert-Equal '' $on.problem "no problem with '$value'"
+    }
+    $wrong = Read-PersonalSwitch -Name 'autoArchive' -Value 'sometimes'
+    Assert-True (-not $wrong.on) 'a wrong value is not on'
+    Assert-Contains @($wrong.problem) "your Git setting heavyflow.autoArchive is 'sometimes'; it must be true or false" 'problem'
+}
+
 Test-Case 'Config script: reports a missing config and exits 1' {
     $folder = New-TestProject ''
     $result = Invoke-Script 'Get-WorkflowConfig.ps1' @('-Root', $folder)
@@ -678,6 +696,22 @@ Test-Case 'Gate, solo: a report on an earlier commit of the pull request still c
     $body = $cleanReport.Replace($headCommit, '0000000000000000000000000000000000000000')
     $report = Get-Gate @{ comments = @(@{ author = @{ login = 'dev-one' }; body = $body; createdAt = '2030-01-01T11:00:00Z' }) }
     Assert-True (Get-Condition $report 'approval').pass 'approval'
+}
+
+Test-Case 'Gate, solo: commits pushed after the reviewed one are counted' {
+    $current = Get-Gate
+    Assert-Equal 0 $current.commitsAfterReview 'the report is for the latest commit'
+    Assert-True (-not (Get-Condition $current 'approval').detail.Contains('not reviewed')) 'nothing to say then'
+
+    $fixOne = '3333333333333333333333333333333333333333'
+    $fixTwo = '2222222222222222222222222222222222222222'
+    $later = Get-Gate @{ headRefOid = $fixTwo; commits = @(@{ oid = $headCommit }, @{ oid = $fixOne }, @{ oid = $fixTwo }) }
+    Assert-True (Get-Condition $later 'approval').pass 'the gate leaves the judgement to the one who merges'
+    Assert-Equal 2 $later.commitsAfterReview 'two commits'
+    Assert-Contains @((Get-Condition $later 'approval').detail) '2 later commit(s) are not reviewed' 'detail'
+
+    $review = Get-Gate @{ reviews = @(@{ author = @{ login = 'dev-two' }; state = 'APPROVED'; submittedAt = '2030-01-01T12:00:00Z' }) } @('dev-one', 'dev-two')
+    Assert-Equal 0 $review.commitsAfterReview 'not counted when other developers approve'
 }
 
 Test-Case 'Gate, solo: a report posted inside a code fence is still read' {

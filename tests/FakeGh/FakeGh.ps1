@@ -98,7 +98,7 @@ function Set-Value
 $valueOptions = @('--json', '--jq', '--state', '--limit', '--search', '--repo', '--title', '--body-file', '--body', '--base',
     '--head', '--milestone', '--add-assignee', '--add-reviewer', '--owner', '--format', '--id', '--project-id', '--field-id',
     '--single-select-option-id', '--text', '--date', '--url', '--name', '--data-type', '--single-select-options', '--reason',
-    '--subject', '-f', '-F', '-X', '--method', '--commit', '--label', '--color', '--description')
+    '--subject', '--match-head-commit', '-f', '-F', '-X', '--method', '--commit', '--label', '--color', '--description')
 $options = @{}
 $flags = @()
 $positional = @()
@@ -245,7 +245,7 @@ function Update-PullRequestCommit
     {
         Set-Value $PullRequest 'headRefOid' $oid
         $base = [string]$PullRequest.baseRefName
-        $commits = @(Invoke-Git @('log', '--format=%H', "origin/$base..refs/heads/$head"))
+        $commits = @(Invoke-Git @('log', '--reverse', '--format=%H', "origin/$base..refs/heads/$head"))
         if ($commits.Count -eq 0)
         {
             $commits = @($oid)
@@ -520,6 +520,12 @@ switch ("$group $command".Trim())
     {
         $pullRequest = Find-PullRequest $third
         Update-PullRequestCommit $pullRequest
+        $expectedHead = Get-Option '--match-head-commit'
+        if ($expectedHead -and ($expectedHead -ne [string]$pullRequest.headRefOid))
+        {
+            [Console]::Error.WriteLine('GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)')
+            exit 1
+        }
         $pullRequest.state = 'MERGED'
         Set-Value $pullRequest 'mergeCommit' ([pscustomobject]@{ oid = [string]$pullRequest.headRefOid })
         $doneName = [string](Get-Value $state 'doneStatus' 'Done')

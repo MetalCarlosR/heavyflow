@@ -188,7 +188,9 @@ Git settings in their clone.
    (names separated by commas), `heavyflow.minimumEffort`, and
    `heavyflow.maximumEffort`. Set them only if the developer asks, with
    `git config --local`. The reviewer's model and effort stay the
-   project's.
+   project's. In the Claude desktop app they may also switch on
+   `heavyflow.autoFix` and `heavyflow.autoArchive`, which
+   `/heavyflow:task-finish` explains; both are off unless set.
 6. Close with where to go next: the documents the config lists in
    `documents.readFirst`, which include the development setup guide with
    the project's own tools; `/heavyflow:task-start <ID> --check` to see
@@ -210,7 +212,10 @@ heavyflow command that has since changed.
    `.claude/settings.json` with those in
    `<plugin>/templates/claude/settings.json`, and list the rules the
    template has and the settings lack. A script without its rule still
-   runs; Claude Code then asks each time.
+   runs; Claude Code then asks each time. Compare the ask rules the same
+   way, with `<baseBranch>` filled in, and list those first: an ask rule
+   that is missing means an action the developer should approve, such as
+   merging past the gate, may run without a question.
 3. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
    config's keys with `<plugin>/templates/heavyflow.json` and list keys the
    template has and the config lacks, with their defaults. Where a missing

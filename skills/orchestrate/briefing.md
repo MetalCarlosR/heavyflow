@@ -36,6 +36,37 @@ starts, such as the Claude desktop app, the card carries the recommendation:
   stronger, say so in the brief and leave the choice to the developer in the
   card's options.
 
+### Starting a card on the developer's word
+
+The developer can start a card by saying so, such as "start A1" or "start
+the second one", instead of clicking it. Start the proposal that is already
+there, where the environment can do that: in the Claude desktop app, call
+the tool that starts sessions with the proposal's ID and nothing else, no
+title, brief, or kind of start. Write no new brief and post no second card.
+
+Check first that the card still holds:
+
+- The item report (`Get-WorkflowItem.ps1 -All`) still shows the item as
+  ready. If someone took it, say so and withdraw the card.
+- No session that started since works on the same files. If one does, say
+  which, and leave the card where it is.
+- The card is set to the model and effort the developer is choosing. That is
+  the recommendation on the card, unless they name others. If the card could
+  not be set that high, or they name others, withdraw the card and start a
+  session, as "Starting on a stronger model or a higher effort" below
+  describes. Take the card's brief without what it says about the card.
+- The brief is still right. If not, or the card has expired, withdraw the
+  card if it is still there, and start a session with the brief brought up
+  to date.
+
+Where a card is withdrawn first, start the session only once the withdrawal
+is confirmed. If it fails, the developer may just have clicked the card, and
+a second session would do the same task.
+
+When the words could mean more than one card, ask which.
+
+### Where a card cannot be used
+
 A card starts its session in this project's folder. A session that has to
 run in another folder cannot be a card: it is started directly. Ask the
 developer for its model and effort first, as a choice.
@@ -129,6 +160,8 @@ Start with: /heavyflow:task-start <ID>; commit subjects start with the
   tracker ID
 Finish with: /heavyflow:task-finish, then end your turn with a report of what
   was verified and what was not. Do not wait for the pull request's checks.
+  If the app wakes you about the pull request, follow that skill's section
+  on it.
   <merge instruction>
 Questions: <questions instruction>
 ```
@@ -142,8 +175,10 @@ Why the brief says these things:
 - **Shared places.** Sibling branches conflict in predictable places: the
   status paragraphs of shared documents, and shared lists such as a list of
   test sources. Small edits there keep the conflicts easy to resolve.
-- **The pull request's checks.** A session cannot keep watching them. The
-  orchestrator confirms them before it asks to merge.
+- **The pull request's checks.** A session that waits for them does nothing
+  else and holds back its report. In the desktop app, a developer who set
+  `heavyflow.autoFix` has the app wake the session when one fails. Either
+  way the orchestrator confirms them before it asks to merge.
 - **Documentation.** The session that builds something knows it best, and
   the next session starts from the documents, not from this one's memory.
   `/heavyflow:task-finish` and the reviewer check that the guides were

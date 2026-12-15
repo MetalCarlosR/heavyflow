@@ -31,7 +31,7 @@ facts there, not in the plugin.
 | List | Commands |
 | --- | --- |
 | **Allow** (no prompt) | The project's validation commands; read-only Git commands; `git push` to a task branch; read-only GitHub CLI commands; GitHub CLI commands that open or update pull requests, issues, and Project items; the heavyflow scripts that only read; the repository checks; and `gh pr merge`, which agents run only after the developer answers the merge question in the session. |
-| **Ask** (the developer approves each one) | `gh pr merge` with `--admin`, `--auto`, `--merge`, or `--rebase`; pushes that name `<main>`; force, delete, mirror, and prune pushes; `git reset --hard`, `git clean`, and deleting local branches. |
+| **Ask** (the developer approves each one) | `gh pr merge` with `--admin`, `--auto`, `--merge`, or `--rebase`; the desktop app's "Merge when ready" and the GitHub server's merge tool, which would merge past the merge gate; pushes that name `<main>`; force, delete, mirror, and prune pushes; `git reset --hard`, `git clean`, and deleting local branches. |
 
 `gh pr merge` is allowed without a prompt because `/heavyflow:task-merge`
 asks the developer in the session first; a prompt would repeat a yes already
