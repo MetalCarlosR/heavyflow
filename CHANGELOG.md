@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.8 - 2026-12-22
 
 - Changed: the setup asks where the repository checks run, instead of always
   installing a GitHub Actions workflow and requiring it. On your computer is

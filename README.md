@@ -256,7 +256,7 @@ In a project's workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: MetalCarlosR/heavyflow@v0.1.7
+- uses: MetalCarlosR/heavyflow@v0.1.8
 ```
 
 ## Preferences
