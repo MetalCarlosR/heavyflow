@@ -172,7 +172,10 @@ Read it (`gh pr view <number> --comments`), read the change
 
 Sub-sessions do not wait for the pull request's checks. Confirm the checks
 yourself before you present a result as ready to merge:
-`gh pr checks <number> --watch`.
+`gh pr checks <number> --watch`. If it answers `no checks reported` and
+`merge.requiredChecks` in the config is empty, nothing runs on GitHub in
+this project: that is not a failure and there is nothing to wait for.
+`/heavyflow:task-merge` runs the repository checks locally before it asks.
 
 With `pullRequestMonitor.autoFix` on, the app wakes a sub-session when a
 check fails, and the session reports again after its fix. Do not send it the

@@ -151,7 +151,7 @@
       "properties": {
         "requiredChecks": {
           "type": "array",
-          "description": "The pull request checks that must have run and succeeded before a merge. A check that is missing or skipped does not count as passed.",
+          "description": "The pull request checks that must have run and succeeded before a merge. A check that is missing or skipped does not count as passed. Empty when the project runs its checks locally and none on GitHub.",
           "items": {
             "oneOf": [
               { "type": "string", "description": "The name of a check that every pull request needs." },

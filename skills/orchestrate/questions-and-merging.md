@@ -53,7 +53,9 @@ Use these two instructions in the brief template:
 ## Merging
 
 - Sub-sessions do not wait for their pull request's checks. Before you ask
-  to merge, confirm them yourself: `gh pr checks <number> --watch`.
+  to merge, confirm them yourself: `gh pr checks <number> --watch`. In a
+  project that runs no checks on GitHub it answers `no checks reported`; go
+  on, since `/heavyflow:task-merge` then runs the repository checks locally.
 - Once a sub-session's pull request is ready, reviewed, and its checks have
   passed, present it to the developer and run
   `/heavyflow:task-merge <number>` from the main checkout. The skill checks

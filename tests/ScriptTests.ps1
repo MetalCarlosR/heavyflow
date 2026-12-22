@@ -896,6 +896,10 @@ Test-Case 'Gate: without required checks, passing checks are enough' {
     $config = Read-HeavyflowConfig -Root $folder
     $report = Get-MergeGateReport -Config $config -PullRequest (New-PullRequestData @{ statusCheckRollup = @() }) -Collaborators @('dev-one')
     Assert-True (Get-Condition $report 'checks').pass 'checks condition'
+    Assert-Equal 0 @($report.githubChecks).Count 'no check is named'
+    $withCheck = Get-MergeGateReport -Config $config -PullRequest (New-PullRequestData @{ statusCheckRollup = @($passingCheck) }) -Collaborators @('dev-one')
+    Assert-Equal 'Repository checks' (@($withCheck.githubChecks) -join ',') 'a check that passed on GitHub is named'
+    Assert-Equal 'no check ran on GitHub, and the config requires none' (Get-Condition $report 'checks').detail 'detail'
 }
 
 # ---------------------------------------------------------------------------
@@ -1327,6 +1331,29 @@ Test-Case 'Status: a confirmed phase is done, unless something of it is missing'
     Assert-Equal 'done' $status.phases[9].state 'phase 9'
     Assert-Equal 1 $status.nextPhase 'the first phase that is not done'
     Assert-Equal '0,1,4,9' ($status.confirmedPhases -join ',') 'confirmed phases'
+}
+
+Test-Case 'Status: where the repository checks run is read from the workflow file' {
+    $template = [System.IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repositoryRoot 'templates') 'github') 'RepoChecks.yml'))
+    $onPullRequests = New-TestProject '{ "version": 1, "merge": { "requiredChecks": ["Repository checks"] } }'
+    $byHand = New-TestProject '{ "version": 1 }'
+    $neverRuns = New-TestProject '{ "version": 1, "merge": { "requiredChecks": ["Repository checks"] } }'
+    $manualText = $template -replace '(?m)^    pull_request:\r?\n        types: .*\r?\n', ''
+    Assert-True ($manualText -ne $template) 'the template has the pull request trigger to remove'
+    foreach ($entry in @(@($onPullRequests, $template), @($byHand, $manualText), @($neverRuns, $manualText)))
+    {
+        $folder = Join-Path (Join-Path $entry[0] '.github') 'workflows'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        Write-Utf8File -Path (Join-Path $folder 'RepoChecks.yml') -Text $entry[1]
+    }
+    $phase = (Get-PhaseStatus $onPullRequests).phases[6]
+    Assert-Contains @($phase.found) 'RepoChecks.yml, on every pull request' 'on pull requests'
+    $phase = (Get-PhaseStatus $byHand).phases[6]
+    Assert-Contains @($phase.found) 'RepoChecks.yml, started by hand only' 'by hand'
+    Assert-Contains @($phase.notes) 'merge.requiredChecks is empty' 'nothing required'
+    Assert-True ((@($phase.missing) -join ' ') -notmatch 'requiredChecks') 'which is not a gap'
+    $phase = (Get-PhaseStatus $neverRuns).phases[6]
+    Assert-Contains @($phase.missing) "merge.requiredChecks names 'Repository checks', but" 'a required check that never runs'
 }
 
 Test-Case 'Status: the script reports a project and its repository' {

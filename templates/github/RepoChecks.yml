@@ -3,7 +3,9 @@ name: Repository checks
 # Runs the heavyflow checks, and this project's own checks, on every pull
 # request. <heavyflow-repository> is the plugin's public GitHub repository,
 # as owner/name, and <heavyflow-tag> the release this project uses; raise the
-# tag to take a newer version of the checks.
+# tag to take a newer version of the checks. In a private repository every
+# run spends GitHub Actions minutes. A project that runs the checks locally
+# instead has no pull_request trigger here.
 
 on:
     pull_request:

@@ -273,6 +273,66 @@ try
         Assert-Contains @($wrong.Output) "must contain 'Closes #1'" 'body finding'
     }
 
+    Test-Case 'Checks: -PullRequest runs every check locally on the pull request''s latest commit' {
+        $result = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4')
+        Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"
+        $head = (Invoke-Tool 'git' @('rev-parse', 'HEAD')).Output.Trim()
+        Assert-Contains @($result.Output) "pull request 4, branch $branch, at $head" 'what was checked'
+        Assert-Contains @($result.Output) 'No findings' 'result'
+
+        Assert-Equal 0 (Invoke-Tool 'gh' @('pr', 'edit', '4', '--title', 'Add the farewell function')).ExitCode 'gh pr edit'
+        $wrong = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4')
+        Assert-Equal 1 $wrong.ExitCode "exit code with a wrong title ($($wrong.Output))"
+        Assert-Contains @($wrong.Output) "must start with 'A1: '" 'the title is read from GitHub'
+        Assert-Equal 0 (Invoke-Tool 'gh' @('pr', 'edit', '4', '--title', 'A1: Add the farewell function')).ExitCode 'gh pr edit back'
+    }
+
+    Test-Case 'Checks: -PullRequest refuses a checkout that is not the pull request''s latest commit' {
+        $both = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4', '-Branch', $branch)
+        Assert-Equal 2 $both.ExitCode 'exit code together with -Branch'
+        Assert-Contains @($both.Output) '-PullRequest reads the branch' 'message together with -Branch'
+
+        $charter = Join-Path $project 'AGENTS.md'
+        $original = [System.IO.File]::ReadAllText($charter)
+        [System.IO.File]::WriteAllText($charter, "$original`nNot committed.`n", $utf8)
+        try
+        {
+            $changed = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4')
+        }
+        finally
+        {
+            [System.IO.File]::WriteAllText($charter, $original, $utf8)
+        }
+        Assert-Equal 2 $changed.ExitCode "exit code with an uncommitted change ($($changed.Output))"
+        Assert-Contains @($changed.Output) 'uncommitted changes' 'message with an uncommitted change'
+
+        $stray = Join-Path $project 'Stray.txt'
+        [System.IO.File]::WriteAllText($stray, 'x', $utf8)
+        try
+        {
+            $untracked = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4')
+        }
+        finally
+        {
+            [System.IO.File]::Delete($stray)
+        }
+        Assert-Equal 0 $untracked.ExitCode "an untracked file does not stop the run ($($untracked.Output))"
+        Assert-Contains @($untracked.Output) 'warning: 1 file(s) here are not in Git' 'but it is named'
+
+        $head = (Invoke-Tool 'git' @('rev-parse', 'HEAD')).Output.Trim()
+        Assert-Equal 0 (Invoke-Tool 'git' @('switch', '--quiet', '--detach', 'origin/main')).ExitCode 'git switch'
+        try
+        {
+            $elsewhere = Invoke-Plugin 'checks/Invoke-RepoChecks.ps1' @('-PullRequest', '4')
+        }
+        finally
+        {
+            [void](Invoke-Tool 'git' @('switch', '--quiet', $branch))
+        }
+        Assert-Equal 2 $elsewhere.ExitCode "exit code at another commit ($($elsewhere.Output))"
+        Assert-Contains @($elsewhere.Output) "pull request 4 is at $head" 'message at another commit'
+    }
+
     Test-Case 'Gate: a draft without a review does not pass' {
         $result = Invoke-Plugin 'scripts/Test-MergeGate.ps1' @('-PullRequest', '4')
         Assert-Equal 0 $result.ExitCode "exit code ($($result.Output))"

@@ -79,21 +79,53 @@ Templates: `<plugin>/templates/Documentation/TeamWorkflow.md`,
    checks of its own, such as rules about which code may use what, note their
    folder in `checks.projectChecks` of the config. Writing such a check is a
    tracker item, not part of the setup.
-8. **Pull request workflow.** Read `repository` and `version` from
-   `<plugin>/.claude-plugin/plugin.json`.
-   - If `repository` names the plugin's public GitHub repository, write
-     `.github/workflows/RepoChecks.yml` from the template, with
-     `<heavyflow-repository>` as that repository's `owner/name` and
-     `<heavyflow-tag>` as the release tag of that version, which is `v`
-     followed by the version, such as `v0.1.0`, and set
-     `merge.requiredChecks` in the config to `["Repository checks"]`.
-   - If it does not, skip the workflow file, leave `merge.requiredChecks`
-     empty, and tell the developer that the checks then run only locally and
-     in the reviewer.
+8. **Where the repository checks run.** The developer decides this; never
+   write the workflow file or require its check without asking. Find out
+   first whether the repository is private, if it is on GitHub already:
+   `gh repo view --json visibility`. Then ask, with your recommendation:
+
+   - **On this computer** (recommended for a private repository, or when it
+     is not known yet). `/heavyflow:task-finish` runs them for the pull
+     request before it is marked ready, and `/heavyflow:task-merge` runs
+     them again before it asks to merge. Nothing runs on GitHub by itself.
+     The gate then rests on the sessions that run them: a merge made without
+     `/heavyflow:task-merge` is not checked.
+   - **On GitHub, for every pull request** (recommended for a public
+     repository). GitHub Actions runs them each time a pull request is
+     opened, edited, pushed to, or marked ready, and the merge gate waits
+     for them. In a private repository every run spends minutes of the
+     account's monthly GitHub Actions allowance, at least one per run. When
+     they are used up and the account does not pay for more, the checks stop
+     running and no pull request passes the gate. Runs in a public
+     repository on GitHub's standard runners are free.
+
+   Then read `repository` and `version` from
+   `<plugin>/.claude-plugin/plugin.json`. If `repository` names the plugin's
+   public GitHub repository, write `.github/workflows/RepoChecks.yml` from
+   the template, with `<heavyflow-repository>` as that repository's
+   `owner/name` and `<heavyflow-tag>` as the release tag of that version,
+   which is `v` followed by the version, such as `v0.1.0`:
+
+   | Choice | Workflow file | `Repository checks` in `merge.requiredChecks` |
+   | --- | --- | --- |
+   | On this computer | Remove the `pull_request:` trigger and its `types:` line, so that only `workflow_dispatch:` is left and the workflow starts by hand only. Correct the comment at the top to say so. | Leave it out |
+   | On GitHub | As the template has it. | Add it |
+
+   Other entries of `merge.requiredChecks`, such as a build, stay as they
+   are. Never combine a workflow that starts by hand with a required
+   `Repository checks`: the gate would wait for a check that never runs. If
+   `repository` does not name a public repository, only the first choice is
+   possible, without a workflow file; tell the developer so.
+
+   Record the choice, its date, and the reason in the team workflow's "Pull
+   request checks" section, and give its "Merge gate" section from step 2
+   the matching form.
 9. **Other required checks.** Ask whether the project has, or will have,
    other pull request checks that must pass before a merge, such as a build
    and test workflow, and add each to `merge.requiredChecks` by the name
-   GitHub shows for it. If its workflow skips some changes, such as
+   GitHub shows for it. In a private repository such a workflow spends
+   Actions minutes too, usually far more than the repository checks; say so
+   when it does not exist yet. If its workflow skips some changes, such as
    documentation-only ones, write the entry as an object with the same paths:
    `{ "name": "<check name>", "unlessOnlyPaths": ["Documentation/", "*.md"] }`.
    A required check that is missing or skipped otherwise blocks the merge.
@@ -117,5 +149,5 @@ is not blocked, report what happened; a new session is then the fallback.
 
 ## Confirmation
 
-Show the team and approval settings, the list of generated files, the
-permission rules, and the hook's rules. Ask the developer to confirm them.
+Show the team and approval settings, where the repository checks run, the
+list of generated files, the permission rules, and the hook's rules. Ask the developer to confirm them.

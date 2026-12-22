@@ -99,8 +99,11 @@ With "auto", add: the form follows the number of developers in
 - **Review requests:** <`/heavyflow:task-finish` asks every other developer
   for a review / asks <logins> / asks nobody; reviews are requested by
   hand>.
-- **Checks:** every check passes on the latest commit, and the required
-  ones have run.
+- **Checks:** <Locally: the [repository checks](RepoChecks.md) pass on the
+  latest commit, run by `/heavyflow:task-merge` on this computer before it
+  asks; every check that ran on GitHub has passed, and the ones the config
+  requires have run. / On GitHub: every check
+  passes on the latest commit, and the required ones have run.>
 - **The merge question:** the developer says yes to merging, once per pull
   request.
 - **Enforced by GitHub:** <No; the gate holds for merges made with
@@ -128,9 +131,15 @@ that must pass are merge.requiredChecks in the config. If a workflow skips
 documentation-only changes, say so here, and give its entry in the config
 the same paths as unlessOnlyPaths. -->
 
-The `Repository checks` workflow runs the
+<Locally: the [repository checks](RepoChecks.md) run on the developer's
+computer, not on GitHub Actions, by the developer's choice on <YYYY-MM-DD>:
+<reason, such as the Actions minutes of a private repository>.
+`/heavyflow:task-finish` and `/heavyflow:task-merge` run them. The
+`Repository checks` workflow starts by hand only, and no merge waits for it.
+/ On GitHub:
+the `Repository checks` workflow runs the
 [repository checks](RepoChecks.md) on every pull request event and must pass
-before merging.
+before merging, by the developer's choice on <YYYY-MM-DD>.>
 
 A required check must have run and succeeded on the pull request's latest
 commit. A check that is missing or was skipped has not passed.

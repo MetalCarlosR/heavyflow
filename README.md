@@ -71,7 +71,7 @@ and what is still missing, without changing anything.
 | 3 | Architecture and decisions | One decision document per topic, agreed apart from proposed |
 | 4 | Decision review | A pass over every decision and proposal |
 | 5 | Roadmap and tracker | Milestones, and a tracker with IDs, dependencies, and milestones |
-| 6 | Workflow and tooling | Team workflow, guides, permission settings, optional hook and pull request workflow |
+| 6 | Workflow and tooling | Team workflow, guides, permission settings, optional hook, where the checks run |
 | 7 | GitHub | Merge settings, milestones, the Project and its fields, one issue per item |
 | 8 | Project views | Table, board, and roadmap views, created in the browser |
 | 9 | Verification | A report of what is set up |
@@ -212,8 +212,9 @@ The plugin holds the method. Each project holds its own facts:
 - `.claude/settings.json`, with the permission rules.
 - Optionally, a protective hook in `.claude/hooks/`, which blocks agent
   edits to the paths the config lists.
-- Optionally, `.github/workflows/RepoChecks.yml`, which runs the checks on
-  every pull request through this repository's GitHub action.
+- `.github/workflows/RepoChecks.yml`, which runs the checks through this
+  repository's GitHub action: on every pull request, or only when you start
+  it by hand. The setup asks which; see [Checks](#checks).
 - Your branch prefix, as the Git setting `heavyflow.branchPrefix`.
 - Optionally, your own models and effort range for the sub-sessions you
   start, as the Git settings `heavyflow.models`, `heavyflow.minimumEffort`,
@@ -233,7 +234,25 @@ The plugin's checks are about the workflow, not about a language:
 | `LinkedIssues` | A task branch's pull request is titled with its tracker ID and closes its issue. |
 
 A project adds checks of its own, such as rules about which code may use
-what, in a folder its config names. In a project's pull request workflow:
+what, in a folder its config names.
+
+The setup asks where the checks run for a pull request:
+
+- **On your computer**, recommended for a private repository.
+  `/heavyflow:task-finish` and `/heavyflow:task-merge` run them, and nothing
+  runs on GitHub by itself. By hand, in a checkout of the pull request's
+  branch: `checks/Invoke-RepoChecks.ps1 -PullRequest <number>`.
+- **On GitHub**, for every pull request. The merge gate waits for the
+  result. In a private repository every run spends minutes of your account's
+  monthly GitHub Actions allowance; in a public one they are free.
+
+To change it later, edit two places together: the `pull_request` trigger in
+`.github/workflows/RepoChecks.yml`, and `Repository checks` in
+`merge.requiredChecks` of the config. Required without the trigger, no pull
+request can pass the gate; `/heavyflow:project-bootstrap status` reports
+that. `/heavyflow:project-bootstrap refresh` can make the change for you.
+
+In a project's workflow:
 
 ```yaml
 - uses: actions/checkout@v4

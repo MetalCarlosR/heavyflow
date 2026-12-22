@@ -80,7 +80,7 @@ A setup can stop after any phase and continue in a later session.
 | 3 | Architecture and decisions | `03-decisions.md` | One decision document per topic |
 | 4 | Decision review | `04-decision-review.md` | The decision review record |
 | 5 | Roadmap and tracker | `05-roadmap-tracker.md` | Roadmap, trackers, one-page summary |
-| 6 | Workflow documents and tooling | `06-workflow-tooling.md` | Team workflow, guides, settings, optional hook and pull request workflow |
+| 6 | Workflow documents and tooling | `06-workflow-tooling.md` | Team workflow, guides, settings, optional hook, where the checks run |
 | 7 | GitHub | `07-github.md` | Merge settings, milestones, the Project, issues, converted trackers |
 | 8 | Project views | `08-project-views.md` | Table, board, and roadmap views |
 | 9 | Verification | `09-verification.md` | A report of what is set up |
@@ -207,7 +207,24 @@ heavyflow command that has since changed.
    and `.claude/hooks/Test-ProtectPaths.ps1` with the ones in
    `<plugin>/templates/claude/hooks/`, and the release tag in
    `.github/workflows/RepoChecks.yml` with `version` in
-   `<plugin>/.claude-plugin/plugin.json`.
+   `<plugin>/.claude-plugin/plugin.json`. When that workflow starts on pull
+   requests, the repository is private (`gh repo view --json visibility`),
+   and the team workflow does not say that the developer chose this, put the
+   choice of phase 6, step 8, to them: setups made before version 0.1.8 were
+   not asked. Leave a workflow that starts by hand as it is; its triggers
+   are the project's choice, not a difference from the template.
+
+   When they choose to run the checks on this computer, change together, in
+   one pull request: the workflow's triggers and comment, the entry
+   `Repository checks` in `merge.requiredChecks`, and what the team workflow
+   and the repository checks guide say. Two things follow, so tell the developer:
+   - That pull request no longer starts the check that the base branch's
+     config still requires. Merge it with `/heavyflow:task-merge` from the
+     checkout of its own branch, whose config no longer requires it.
+   - If a branch protection rule requires `Repository checks`
+     (`gh api repos/<owner>/<name>/branches/<base branch>/protection`),
+     GitHub would refuse every merge from then on. Show the rule and offer
+     to take that check out of it, as phase 7 does, before the merge.
 2. Compare the allow rules for the heavyflow scripts in
    `.claude/settings.json` with those in
    `<plugin>/templates/claude/settings.json`, and list the rules the
@@ -216,7 +233,9 @@ heavyflow command that has since changed.
    way, with `<baseBranch>` filled in, and list those first: an ask rule
    that is missing means an action the developer should approve, such as
    merging past the gate, may run without a question.
-3. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Compare the
+3. Run `Get-WorkflowConfig.ps1` and report any problem it prints. Report it
+   too when `merge.requiredChecks` names `Repository checks` and the workflow
+   starts by hand only: no pull request can pass the gate. Compare the
    config's keys with `<plugin>/templates/heavyflow.json` and list keys the
    template has and the config lacks, with their defaults. Where a missing
    key is a choice about how the team works, such as `team.developers` or

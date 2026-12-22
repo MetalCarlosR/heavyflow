@@ -63,7 +63,7 @@
     "excludedPaths": [".git", "out", "build", "node_modules"]
   },
   "merge": {
-    "requiredChecks": ["Repository checks"],
+    "requiredChecks": [],
     "approval": "auto",
     "approvals": 1,
     "requestReview": "others"

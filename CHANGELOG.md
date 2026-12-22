@@ -4,6 +4,22 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
+## Unreleased
+
+- Changed: the setup asks where the repository checks run, instead of always
+  installing a GitHub Actions workflow and requiring it. On your computer is
+  recommended for a private repository, where every run on GitHub spends
+  Actions minutes; on GitHub for a public one. For a private project that is
+  already set up, `/heavyflow:project-bootstrap refresh` asks the same.
+- New: `Invoke-RepoChecks.ps1 -PullRequest <number>` checks a pull request
+  locally as the workflow on GitHub does, with its title and the issues it
+  closes. `/heavyflow:task-finish` runs it before it marks a pull request
+  ready, and `/heavyflow:task-merge` before it asks to merge when the checks
+  did not run on GitHub.
+- Changed: `/heavyflow:project-bootstrap status` says whether the workflow
+  runs on pull requests or by hand only, and reports a required check whose
+  workflow never runs.
+
 ## 0.1.7 - 2026-12-15
 
 - New: `/heavyflow:next-tasks` has the orchestrator post the cards of the

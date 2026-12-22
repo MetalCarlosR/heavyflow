@@ -118,11 +118,24 @@ run, say so and stop: do not replace it with commands of your own.
 ## 5. Ready the pull request
 
 1. `git push`, without asking.
-2. `gh pr ready <number>`
-3. Post the file with the final reviewer report as a comment:
+2. Run the checks on the pull request itself. This adds what the run in
+   section 4 could not see, its title and the issues its body closes:
+
+   ```text
+   powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/checks/Invoke-RepoChecks.ps1" -PullRequest <number>
+   ```
+
+   Fix every finding and run it again: a title or a body with
+   `gh pr edit <number>`, a file with a commit and a push. If it says that
+   this folder and the pull request are at different commits, GitHub may not
+   have caught up with the push yet; wait a few seconds and run it again. If
+   it names files that are not in Git, commit those that belong to this
+   change and leave the others alone.
+3. `gh pr ready <number>`
+4. Post the file with the final reviewer report as a comment:
    `gh pr comment <number> --body-file <file>`. Post that file and nothing
    else in the comment.
-4. Confirm that the gate accepts the report:
+5. Confirm that the gate accepts the report:
 
    ```text
    powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/Test-MergeGate.ps1" -PullRequest <number>
@@ -138,13 +151,13 @@ run, say so and stop: do not replace it with commands of your own.
    - `review`: other developers approve, `approvalsRequired` of them. The
      `approval` condition fails until they have reviewed; that is expected,
      and the posted reviewer report is there for them to read.
-5. Ask for reviews as the project decided. The gate report's
+6. Ask for reviews as the project decided. The gate report's
    `reviewRequest` lists whom: for each login in it, run
    `gh pr edit <number> --add-reviewer <login>`. If the list is empty, ask
    nobody: the project chose not to request reviews, or nobody else works on
    it.
 
-6. Switch on the pull request monitor the developer chose. Do this only
+7. Switch on the pull request monitor the developer chose. Do this only
    when `pullRequestMonitor` has a switch that is `true` and this session
    has the desktop app's tool whose name ends in `ccd_pr__set_monitor`;
    otherwise skip it without a word. The `true` is the developer's own
@@ -169,7 +182,8 @@ reviewer's result) and what was not, the follow-ups added, whose review was
 requested and how many approvals the merge needs, and the pull request URL.
 Do not wait for the pull request's checks to finish, and do not poll them.
 Say that they were still running, if they were, and whether the app will
-wake this session when one fails.
+wake this session when one fails. If none runs on GitHub, say that the
+repository checks passed on this computer.
 
 When the brief says the orchestrator merges, stop there: do not merge and do
 not ask the developer to merge. Otherwise say that
@@ -193,7 +207,8 @@ tell you what is wrong, and they approve nothing.
 4. Unless the commit only merges the base branch and combines both sides,
    the posted review no longer covers the code. Run the reviewer again as in
    section 4, before you push; its limit of one more run starts afresh.
-5. Push. With a new review, update the pull request body, post the report,
+5. Push, and run the checks on the pull request as in section 5. With a new
+   review, update the pull request body, post the report,
    and confirm the gate as in section 5. Do not ask for other developers'
    reviews again, and leave the monitor as it is.
 6. Report what failed, what you changed, and that the pull request changed

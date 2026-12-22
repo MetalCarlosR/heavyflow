@@ -63,6 +63,25 @@ the reviewer read. Look at them before asking:
   commits these are, and have the reviewer run again and its report posted,
   by the session that made them or on this branch.
 
+If `githubChecks` does not list `Repository checks`, those checks did not
+run on GitHub for this commit, which is how a project that runs them locally
+works. Run them here before asking, also when they passed earlier: the pull
+request may have changed since.
+
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/checks/Invoke-RepoChecks.ps1" -PullRequest <number> -Root <folder>
+```
+
+`<folder>` is the checkout that has the pull request's branch, from
+`git worktree list`; it may be this one. If none has it, or the script says
+that the one that does has uncommitted changes or is at another commit, make
+one outside the repository after a fetch, with
+`git worktree add --detach <temporary folder> <headCommit>`, and remove that
+same folder with `git worktree remove <temporary folder>` as soon as the
+checks have run, whatever they found. On a finding, print it, say that the
+gate passed but these checks did not, and stop: the pull request is not
+ready to merge.
+
 ## 2. Ask once
 
 Ask the developer exactly one question:

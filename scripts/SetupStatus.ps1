@@ -421,13 +421,29 @@ function Get-SetupStatusReport
     {
         [void]$missing.Add('the config lists protectedPaths, but the hook .claude/hooks/Protect-Paths.ps1 does not exist')
     }
-    if (Test-Path -LiteralPath (Join-Path $Root '.github/workflows/RepoChecks.yml') -PathType Leaf)
+    $workflowPath = Join-Path $Root '.github/workflows/RepoChecks.yml'
+    if (Test-Path -LiteralPath $workflowPath -PathType Leaf)
     {
-        [void]$found.Add('the pull request workflow: .github/workflows/RepoChecks.yml')
+        # A trigger is written as "pull_request:", in a list, or alone after
+        # "on:"; "github.event.pull_request.title" is not one.
+        $workflowText = [System.IO.File]::ReadAllText($workflowPath)
+        if ($workflowText -match '(?m)^[^#\r\n]*\bpull_request(_target)?[ \t]*([:,\]]|\r?$)')
+        {
+            [void]$found.Add('the workflow for the repository checks: .github/workflows/RepoChecks.yml, on every pull request')
+        }
+        else
+        {
+            [void]$found.Add('the workflow for the repository checks: .github/workflows/RepoChecks.yml, started by hand only')
+            $requiredNames = @(@($Config.merge.requiredChecks) | ForEach-Object { if ($_ -is [string]) { $_ } else { [string](Get-PropertyValue $_ 'name' '') } })
+            if ($requiredNames -contains 'Repository checks')
+            {
+                [void]$missing.Add("merge.requiredChecks names 'Repository checks', but its workflow does not run on pull requests, so no pull request can pass the merge gate")
+            }
+        }
     }
     else
     {
-        [void]$notes.Add('no pull request workflow for the repository checks; they run only locally and in the reviewer')
+        [void]$notes.Add('no workflow for the repository checks; they run only locally, in /heavyflow:task-finish and in the reviewer')
     }
     if (@($Config.merge.requiredChecks).Count -eq 0)
     {

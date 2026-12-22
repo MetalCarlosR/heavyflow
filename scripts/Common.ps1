@@ -1688,6 +1688,10 @@ function Get-MergeGateReport
         }
     }
     $checkDetail = "$($latest.Count) check(s) passed on the latest commit"
+    if ($latest.Count -eq 0)
+    {
+        $checkDetail = 'no check ran on GitHub, and the config requires none'
+    }
     foreach ($name in $notRequired)
     {
         $checkDetail += "; '$name' is not required for this change, which touches only the paths the config exempts"
@@ -1875,6 +1879,8 @@ function Get-MergeGateReport
         mode = $mode
         approvalsRequired = $approvalsRequired
         commitsAfterReview = $commitsAfterReview
+        # The checks that passed on GitHub for the latest commit, by name.
+        githubChecks = @($outcomes.Keys | Where-Object { $outcomes[$_] -eq 'SUCCESS' } | Sort-Object)
         developers = @($developers)
         reviewRequest = @($reviewRequest)
         collaborators = @($Collaborators)
