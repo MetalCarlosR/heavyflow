@@ -4,7 +4,7 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
-## Unreleased
+## 0.1.9 - 2026-12-24
 
 - Changed: a task no longer runs unnoticed below its recommended effort. The
   desktop app starts a card at the orchestrator's own effort at most, and
