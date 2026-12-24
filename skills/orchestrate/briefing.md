@@ -30,11 +30,33 @@ starts, such as the Claude desktop app, the card carries the recommendation:
 - End the card's title with it, for example
   `A1: Result types - use <model>, effort <level>`.
 - Open the brief with `Recommended: <model>, effort <level> - <reason>`.
-- Pre-set the card's model and effort to the recommendation where the
-  environment allows. When it allows only this session's model or a cheaper
-  one, and this session's effort or lower, and the recommendation is
-  stronger, say so in the brief and leave the choice to the developer in the
-  card's options.
+- Pre-set the card's model and effort to the recommendation, also when it is
+  above this session's own. The environment lowers what it does not allow.
+
+### Cards that start below the recommendation
+
+The desktop app starts a card at this session's model or a cheaper one, and
+at this session's effort or lower. It lowers a stronger setting without
+saying so, neither to you nor on the card, so the title may say `xhigh`
+while the session starts at `high`. The developer has to hear it from you.
+
+Before you post cards, find this session's effort: run
+`echo "$CLAUDE_EFFORT"` in the Bash tool. The levels, from low to high, are
+`low`, `medium`, `high`, `xhigh`, `max`. If a recommendation is above this
+session's effort, or its model is stronger than this session's, end the
+message that posts the cards with this, after the last card:
+
+```text
+**Raise before starting: <ID> to <effort>, <ID> to <effort>.** The app
+starts a card no higher than this session, which runs at <effort>. Set it in
+the card's options before you click Start, or tell me "start <ID>" and I
+raise it for you. To have the next cards arrive already set, switch this
+session to <the highest effort recommended> and ask for the cards again.
+```
+
+Name the model in the same way where it is the model that is limited. If the
+command prints nothing, write the same message without this session's
+effort: the cards may start lower than their titles say.
 
 ### Starting a card on the developer's word
 
@@ -112,7 +134,7 @@ applies from the sub-session's next turn.
 2. Otherwise start it with the full brief and this instruction as its first
    lines: reply only `ready`, read nothing, and wait for a message saying
    `start`. Then switch its model and effort, and once the switch is
-   confirmed, send `start`.
+   confirmed, send `start`. The brief's effort check runs after `start`.
 3. If a switch is refused or does not apply, tell the developer, who changes
    the setting by hand in the sub-session before you send `start`.
 
@@ -131,6 +153,13 @@ refers to, in your own words; never refer to "the discussion above".
 
 ```text
 Recommended: <model>, effort <level> - <reason>   (session cards only)
+Effort check: before anything else, run `echo "$CLAUDE_EFFORT"` in the Bash
+  tool. The levels, from low to high, are low, medium, high, xhigh, max. If
+  it prints a level below <level>, read and change nothing, and end your turn
+  with: "This session runs at effort <what it printed>; <level> was
+  recommended for this task. Raise it in this session's effort setting and
+  write `go`, or write `go` to work at this effort." On `go`, start, at
+  whichever effort the session then has. If it prints nothing, start
 Task: <tracker IDs and titles>
 Owner: <the developer this task is assigned to>
 Model and effort: <as chosen by the developer; on a card, "as set in the
@@ -168,6 +197,11 @@ Questions: <questions instruction>
 
 Why the brief says these things:
 
+- **Effort check.** A card can start below its recommendation without a word
+  from the environment, and the session would then do the whole task at the
+  lower effort. Every brief has the check, also one for a task without a
+  tracker item. Its `<level>` is the recommendation on a card, and the
+  developer's choice where they made one.
 - **Outside the scope.** Sub-sessions meet decisions nobody foresaw: an
   agreed document that no longer matches, or a rule file outside their
   scope that the change needs. Those are the developer's to decide, so the

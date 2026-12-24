@@ -4,6 +4,14 @@ Each release raises `version` in `.claude-plugin/plugin.json` and gets a Git
 tag, `v` followed by the version, which projects pin in their pull request
 workflow.
 
+## Unreleased
+
+- Changed: a task no longer runs unnoticed below its recommended effort. The
+  desktop app starts a card at the orchestrator's own effort at most, and
+  lowers a higher one without saying so. The orchestrator now names, after
+  the cards, each one to raise before you start it, and a task's session
+  checks its effort first and waits for you if it is too low.
+
 ## 0.1.8 - 2026-12-22
 
 - Changed: the setup asks where the repository checks run, instead of always

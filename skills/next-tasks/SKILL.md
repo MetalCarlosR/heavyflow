@@ -57,5 +57,6 @@ heavyflow plugin, post the same list to it as well.
 ## 3. Close
 
 End with one line: how many tasks were posted, and any task that was left
-out with its reason. Keep it to that line, so that the cards stay the last
-thing in the chat.
+out with its reason. Where a card starts below its recommendation, add the
+message from "Cards that start below the recommendation" in `briefing.md`.
+Keep it to that, so that the cards stay the last thing in the chat.

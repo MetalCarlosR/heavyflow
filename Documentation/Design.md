@@ -227,8 +227,8 @@ the core of the plugin.
 | **Session start** | Read the documents the config lists, check the repository state and existing worktrees, read the trackers and the live state on GitHub with `Get-WorkflowItem.ps1 -All`, and report what is in progress, ready, and blocked. |
 | **Choosing work** | An item is ready when its issue is open and unassigned, its status is the "todo" status, no open pull request covers it, and every dependency is closed. Among ready items: earliest milestone first, then the project's priority labels, then the order its own guide gives. Parallel sub-sessions only for items that touch separate files. |
 | **Model and effort** | A recommendation for every proposed sub-session, with a one-line reason, taken from the models and the effort range the project chose; the developer decides. |
-| **Session cards** | Where the environment offers cards: the title ends with the recommendation, the brief opens with `Recommended: <model>, effort <level> - <reason>`, and the card is pre-set when the environment allows it. Elsewhere: a choice menu, or the brief as text for the developer to start by hand. |
-| **Briefs** | The brief template, including the two-step start (`ready`, then `start` after the model and effort are switched). |
+| **Session cards** | Where the environment offers cards: the title ends with the recommendation, the brief opens with `Recommended: <model>, effort <level> - <reason>`, and the card is pre-set to it. The desktop app lowers a card to the orchestrator's own effort without saying so, so the orchestrator names, after the cards, each one to raise before it is started. Elsewhere: a choice menu, or the brief as text for the developer to start by hand. |
+| **Briefs** | The brief template, including the two-step start (`ready`, then `start` after the model and effort are switched). It opens with an effort check: a session that runs below the recommended effort says so and waits before it does anything. |
 | **Reviewing a result** | Run the reviewer or read its posted report, then check scope, validation, conventions, links to the issue, and that the report separates what was verified from what was not. |
 | **After a batch** | A summary of what merged, open follow-ups, and the next ready items as cards. |
 | **Multi-agent workflows** | Only with the developer's explicit opt-in. The orchestrator runs read-only ones; any that change files run inside a sub-session. |
@@ -603,6 +603,7 @@ was folded in the same day:
 | A session with two items. | Independent items get separate branches; when the second builds on the first, the session stops after the first until it is merged. |
 | Sub-sessions met decisions outside their brief: an agreed document, a rule file out of scope. | Briefs say to raise these as a question; the orchestrator puts them to the developer as explicit choices next to the merge question. |
 | Routing through the orchestrator's chat, and the two-step start, worked in their first use. | The provisional mark was removed, and the two-step start is recorded as used. |
+| Cards recommended at `xhigh` started at `high`, the orchestrator's own effort, and the tasks ran at it unnoticed; the note about it was inside the brief. | The orchestrator says it in the chat, after the cards, and each brief starts with an effort check that reads `CLAUDE_EFFORT`, which Claude Code sets for every shell command. |
 | A session card cannot target another folder. | Such a session is started directly, after a choice of model and effort. |
 
 ### Lessons from the first full run
